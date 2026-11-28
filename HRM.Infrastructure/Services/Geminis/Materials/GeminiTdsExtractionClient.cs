@@ -52,7 +52,11 @@ internal sealed class GeminiTdsExtractionClient(HttpClient http, IOptions<Gemini
         };
         for (var attempt = 0; attempt < 3; attempt++)
         {
-            await ConsumeQuotaAsync(settings.Model, cancellationToken);
+            if (!rateLimit.TryAcquire(settings.Model))
+            {
+                var quota = rateLimit.GetCurrent(settings.Model);
+                throw new TdsQuotaWaitException(TimeSpan.FromSeconds(Math.Max(1, quota.RetryAfterSeconds) + 1));
+            }
             using var request = new HttpRequestMessage(HttpMethod.Post,
                 new Uri(baseUri, $"/v1beta/models/{settings.Model}:generateContent"));
             request.Headers.Add("x-goog-api-key", settings.ApiKey);
@@ -62,10 +66,16 @@ internal sealed class GeminiTdsExtractionClient(HttpClient http, IOptions<Gemini
             try
             {
                 using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token);
-                if ((response.StatusCode == HttpStatusCode.TooManyRequests || (int)response.StatusCode >= 500) && attempt < 2)
+                if (response.StatusCode == HttpStatusCode.TooManyRequests)
+                {
+                    var retry = response.Headers.RetryAfter;
+                    var wait = retry?.Delta ?? (retry?.Date - DateTimeOffset.UtcNow) ?? TimeSpan.FromMinutes(1);
+                    throw new TdsQuotaWaitException(wait > TimeSpan.Zero ? wait : TimeSpan.FromMinutes(1));
+                }
+                if ((int)response.StatusCode >= 500 && attempt < 2)
                 {
                     var delay = response.Headers.RetryAfter?.Delta ?? TimeSpan.FromSeconds(2 << attempt);
-                    if (delay > TimeSpan.FromSeconds(30)) throw new TdsProcessingException("gemini_rate_limited");
+                    if (delay > TimeSpan.FromSeconds(30)) throw new TdsProcessingException("gemini_request_failed");
                     await Task.Delay(delay > TimeSpan.Zero ? delay : TimeSpan.FromSeconds(2), cancellationToken);
                     continue;
                 }
@@ -76,7 +86,6 @@ internal sealed class GeminiTdsExtractionClient(HttpClient http, IOptions<Gemini
                         HttpStatusCode.Unauthorized => "gemini_authentication_failed",
                         HttpStatusCode.Forbidden => "gemini_permission_denied",
                         HttpStatusCode.NotFound => "gemini_model_not_found",
-                        HttpStatusCode.TooManyRequests => "gemini_rate_limited",
                         _ => "gemini_request_failed"
                     });
                 await using var stream = await response.Content.ReadAsStreamAsync(timeout.Token);
@@ -101,14 +110,6 @@ internal sealed class GeminiTdsExtractionClient(HttpClient http, IOptions<Gemini
             catch (JsonException) { throw new TdsProcessingException("invalid_extraction_schema"); }
         }
         throw new TdsProcessingException("gemini_request_failed");
-    }
-
-    private async Task ConsumeQuotaAsync(string model, CancellationToken cancellationToken)
-    {
-        var quota = rateLimit.GetCurrent(model);
-        if (!quota.CanRequest && quota.RetryAfterSeconds is > 0 and <= 65)
-            await Task.Delay(TimeSpan.FromSeconds(quota.RetryAfterSeconds + 1), cancellationToken);
-        if (!rateLimit.TryAcquire(model)) throw new TdsProcessingException("gemini_local_quota_exceeded");
     }
 
     private static object BuildSchema()

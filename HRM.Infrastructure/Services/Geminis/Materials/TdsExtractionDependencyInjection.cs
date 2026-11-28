@@ -15,6 +15,8 @@ internal static class TdsExtractionDependencyInjection
                 x.MaxBatchBytes >= x.MaxFileBytes && x.MaxBatchBytes <= 40 * 1024 * 1024 &&
                 x.RetentionMinutes is >= 1 and <= 1440 && x.MaxRetainedJobs is >= 1 and <= 8 &&
                 x.MaxTextCharacters is >= 100 and <= 500_000, "Invalid MaterialTdsExtraction limits.");
+        services.AddSingleton<TdsCheckpointStore>();
+        services.AddSingleton<ITdsExtractionCache>(provider => provider.GetRequiredService<TdsCheckpointStore>());
         services.AddSingleton<ITdsJobQueue, TdsJobQueue>();
         services.AddScoped<TdsExtractionAccess>();
         services.AddScoped<TdsExtractionProcessor>();

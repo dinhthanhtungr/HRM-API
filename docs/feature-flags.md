@@ -59,6 +59,7 @@ không thay capability/company scope. Gỡ bằng cách bỏ middleware/đăng k
 | `internal-mail-group-storage` | BE `InternalMail:GroupStorage:Enabled` | false | appsettings.json = true |
 | `sample-conversation-summary` | BE `SampleRequests:ConversationSummary:Enabled` | false | Không có |
 | `material-tds-extraction` | BE `MaterialTdsExtraction:Enabled` | false | appsettings.Development.json = true |
+| `material-tds-shared-export` | BE `MaterialTdsExtraction:SharedSourceExport` | false | Development = true. Cờ vận hành cho `jobs/source/all` khi toàn bộ thư mục nguồn dùng chung và không đặt SourceCompanyId. Khi tắt, áp dụng kiểm tra công ty nguồn. Chỉ gỡ khi ngừng hỗ trợ nguồn dùng chung. [Contract TDS](../HRM.Application/Features/PLM/Materials/TdsExtraction/README.md) |
 
 BE cấu hình ở HRM.Api của môi trường đích; biến môi trường .NET dùng `__` thay `:`, ví dụ `CustomerSampleSharing__Enabled`. FE `NEXT_PUBLIC_*` xác định lúc build: đổi biến cần build/deploy lại. BE có thể cần restart tùy host/options. Không ghi secret vào sổ này.
 

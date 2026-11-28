@@ -312,6 +312,13 @@ tổng Std bằng 1 (100%). Dán chưa ghi DB và không tạo danh mục vật 
 
 ## API và dữ liệu
 
+TDS (phiếu dữ liệu kỹ thuật) và SDS/MSDS (phiếu an toàn hóa chất) là hai loại tài liệu
+nguồn của NVL. Trong Excel đối chiếu, tên gốc là cách viết trên từng tài liệu, còn tên chuẩn
+là tên QC chọn để tra chung, ví dụ “Viscosity” và “Độ nhớt”.
+
+Checkpoint (điểm khôi phục) là tiến độ đã ghi xuống đĩa để chạy tiếp sau gián đoạn.
+Ví dụ job TDS giữ các dòng đã hoàn tất trước khi chờ quota (hạn mức lượt gọi Gemini).
+
 MATERIALIZED CTE / Kết quả truy vấn tạm trong một câu SQL: buộc DB tính riêng phần
 WITH để dùng lại trong câu lệnh đó, không phải cache giữa các request. Điều kiện lọc
 ở query ngoài không tự được đẩy vào phần này. Ví dụ lịch sử kho ghép qc_pairs và

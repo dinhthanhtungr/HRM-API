@@ -12,14 +12,20 @@ public sealed class TdsExtractionOptions
     public int MaxTextCharacters { get; set; } = 200_000;
     public string? LibreOfficePath { get; set; }
     public Guid? SourceCompanyId { get; set; }
+    public bool SharedSourceExport { get; set; }
+    public string? RecoverySeedFile { get; set; }
+
+    public bool UsesSharedSource(bool allSourceBatches) =>
+        allSourceBatches && SharedSourceExport && SourceCompanyId is null;
 }
 
 public sealed record TdsInputFile(string FileName, byte[] Content);
 public sealed record TdsWorkItem(Guid JobId, Guid CompanyId, Guid RequestedBy, IReadOnlyList<TdsInputFile>? Uploads,
-    int SourceOffset = 0, int? SourceLimit = null);
+    int SourceOffset = 0, int? SourceLimit = null, bool AllSourceBatches = false);
 public sealed record TdsJobDto(Guid JobId, string Status, int TotalFiles, int ProcessedFiles,
     string? ErrorCode, DateTimeOffset CreatedAt, DateTimeOffset? CompletedAt,
-    int? SourceOffset = null, int? SourceTotalFiles = null, int? NextSourceOffset = null);
+    int? SourceOffset = null, int? SourceTotalFiles = null, int? NextSourceOffset = null,
+    DateTimeOffset? RetryAt = null);
 public sealed record TdsStartResult(bool Accepted, TdsJobDto? Job, string? ErrorCode);
 public sealed record TdsNormalizedDocument(string MimeType, byte[]? Binary, string? Text, string Method);
 public sealed record TdsMaterialCandidate(Guid MaterialId, string ExternalId, string? Name);
@@ -71,4 +77,9 @@ public sealed class TdsFileResult
 public sealed class TdsProcessingException(string code) : Exception(code)
 {
     public string Code { get; } = code;
+}
+
+public sealed class TdsQuotaWaitException(TimeSpan delay) : Exception("gemini_quota_wait")
+{
+    public TimeSpan Delay { get; } = delay;
 }
