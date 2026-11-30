@@ -649,6 +649,9 @@ public static class ApplicationRoleSets
         public static readonly string[] SampleSaleWorkReaders =
             [ApplicationRoles.Sales.SaleUser, ApplicationRoles.Sales.SaleAdmin];
 
+        public static readonly string[] SampleReportCompanyReaders =
+            [ApplicationRoles.Admin, ApplicationRoles.President, ApplicationRoles.Developer, ApplicationRoles.Sales.CustomerViewAll];
+
         public static readonly string[] SampleRequestExpectedPriceQuoteDateEditors =
         [
             ApplicationRoles.Developer,

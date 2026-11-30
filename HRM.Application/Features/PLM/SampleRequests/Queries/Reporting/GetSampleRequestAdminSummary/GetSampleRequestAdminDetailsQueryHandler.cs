@@ -28,6 +28,8 @@ internal sealed class GetSampleRequestAdminDetailsQueryHandler(ICurrentUser user
             throw new UnauthorizedAccessException("Sample reporting requires an authenticated employee and company.");
         if (!SampleRequestAdminReportQuery.IsValidPeriod(request.FromDate, request.ToDate) || !Enum.IsDefined(request.Metric))
             throw new ArgumentException("Invalid report period or metric.");
+        var scope = await visibility.BuildReadScopeAsync(ct);
+        await SampleSaleReportReader.RequireLabAsync(user, scope, crm, ct);
         // Search keeps its existing trial/formula keyword semantics. The drawer currently
         // sends no keyword: count and page request IDs before computing workflow details.
         if (request.NormalizedKeyword != null && request.CreatorEmployeeId == null)
@@ -38,7 +40,6 @@ internal sealed class GetSampleRequestAdminDetailsQueryHandler(ICurrentUser user
                 AdminMetric = request.Metric, AdminBranchId = request.BranchId,
                 Keyword = request.Keyword, PageNumber = request.PageNumber, PageSize = request.PageSize
             }, ct);
-        var scope = await visibility.BuildReadScopeAsync(ct);
         var source = visibility.ApplySampleRequestVisibility(db.SampleRequests.AsNoTracking().Where(x => x.IsActive && x.CompanyId == user.CompanyId),
             db.Customers.AsNoTracking(), scope)
             .Where(x => x.CustomerId != CustomerVisibilityConstants.RestrictedCustomerId && x.Customer.ExternalId != PLMCustomerRules.InternalCustomerExternalId);

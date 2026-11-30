@@ -53,17 +53,17 @@ internal sealed class IsoPdfFooterComponent : IComponent
         _quotation = quotation;
         _formCode = formCode ?? options.FormCode;
         _effectiveDate = effectiveDate ?? options.EffectiveDate;
+        if (quotation is not null)
+        {
+            _formCode = QuotationPdfDefaults.ResolveFooterText(_formCode, QuotationPdfDefaults.FormCode);
+            _effectiveDate = QuotationPdfDefaults.ResolveFooterText(_effectiveDate, QuotationPdfDefaults.EffectiveDate);
+        }
     }
 
     public void Compose(IContainer container)
     {
         container.PaddingTop(PdfLayout.FooterTopPadding).Column(column =>
         {
-            if (_quotation is not null)
-            {
-                ComposeCompanyContacts(column);
-            }
-
             column.Item()
                 .PaddingTop(2)
                 .LineHorizontal(PdfLayout.DividerWidth)
@@ -103,7 +103,8 @@ internal sealed class IsoPdfFooterComponent : IComponent
             {
                 if (_quotation is not null)
                 {
-                    row.RelativeItem().AlignLeft().Text(_options.IsoStandards).FontSize(PdfTypography.FooterSize);
+                    row.RelativeItem().AlignLeft().Text(QuotationPdfDefaults.ResolveFooterText(
+                        _options.IsoStandards, QuotationPdfDefaults.IsoStandards)).FontSize(PdfTypography.FooterSize);
                     row.RelativeItem().AlignCenter().Text(_effectiveDate ?? string.Empty).FontSize(PdfTypography.FooterSize);
                     row.RelativeItem().AlignRight().Text(_formCode ?? string.Empty).FontSize(PdfTypography.FooterSize);
                 }
@@ -120,66 +121,6 @@ internal sealed class IsoPdfFooterComponent : IComponent
                     });
                     row.RelativeItem().AlignRight().Text(_effectiveDate ?? string.Empty).FontSize(PdfTypography.FooterSize);
                 }
-            });
-        });
-    }
-
-    private void ComposeCompanyContacts(ColumnDescriptor column)
-    {
-        column.Item().PaddingTop(2).Text(_options.CompanyDisplayName)
-            .Bold().FontColor(PdfColors.LinkBlue).FontSize(PdfTypography.SmallSize);
-
-        AddOfficeRow(
-            column,
-            ("Head office", _options.HeadOffice, _options.HeadOfficeContact, _options.HeadOfficeEmail),
-            ("Branch Ha Noi", _options.HaNoiBranch, _options.HaNoiBranchContact, _options.HaNoiBranchEmail));
-        AddOfficeRow(
-            column,
-            ("Factory I", _options.Factory01, _options.Factory01Contact, _options.Factory01Email),
-            ("Branch Da Nang", _options.DaNangBranch, _options.DaNangBranchContact, _options.DaNangBranchEmail));
-        AddOfficeRow(
-            column,
-            ("Factory II", _options.Factory02, _options.Factory02Contact, _options.Factory02Email),
-            null);
-    }
-
-    private static void AddOfficeRow(
-        ColumnDescriptor column,
-        (string Label, string? Address, string Contact, string Email) left,
-        (string Label, string? Address, string Contact, string Email)? right)
-    {
-        column.Item().PaddingTop(2).Row(row =>
-        {
-            row.RelativeItem().Element(container => ComposeOffice(container, left));
-            row.ConstantItem(12);
-            row.RelativeItem().Element(container =>
-            {
-                if (right is not null)
-                {
-                    ComposeOffice(container, right.Value);
-                }
-            });
-        });
-    }
-
-    private static void ComposeOffice(
-        IContainer container,
-        (string Label, string? Address, string Contact, string Email) office)
-    {
-        container.Column(column =>
-        {
-            column.Item().Text(text =>
-            {
-                text.DefaultTextStyle(PdfTypography.Footer);
-                text.Span($"{office.Label}: ").Bold();
-                text.Span(office.Address ?? string.Empty);
-            });
-            column.Item().Text(office.Contact).FontSize(PdfTypography.FooterSize);
-            column.Item().Text(text =>
-            {
-                text.DefaultTextStyle(PdfTypography.Footer);
-                text.Span("Email: ");
-                text.Span(office.Email).FontColor(PdfColors.LinkBlue).Underline();
             });
         });
     }

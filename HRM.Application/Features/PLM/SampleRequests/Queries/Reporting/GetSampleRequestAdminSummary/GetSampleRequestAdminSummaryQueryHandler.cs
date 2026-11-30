@@ -20,7 +20,19 @@ internal sealed class GetSampleRequestAdminSummaryQueryHandler(IPLMReadDbContext
         var company = user.CompanyId!.Value;
         if (!SampleRequestAdminReportQuery.IsValidPeriod(request.FromDate, request.ToDate))
             throw new ArgumentException("Invalid report period.");
+        if (request.Audience is not ("sale" or "lab")) throw new ArgumentException("Invalid report audience.");
         var scope = await visibility.BuildReadScopeAsync(ct);
+        var saleTeam = scope.LeaderGroupIds.Count > 0 &&
+            await SampleSaleReportReader.HasSaleTeamAsync(crm, company, scope.LeaderGroupIds.ToArray(), ct);
+        var available = SampleSaleReportReader.Audiences(user, saleTeam);
+        // Sale-only identities opening the legacy URL receive their personal/team report,
+        // never the Lab aggregation over all shared customers.
+        if (request.Audience == "sale" || !available.Contains("lab"))
+        {
+            var sale = await SampleSaleReportReader.ReadAsync(request, db, crm, user, visibility, ct);
+            return new() { FromDate = request.FromDate, ToDate = request.ToDate, Sale = sale.Report,
+                AvailableAudiences = available };
+        }
         var source = visibility.ApplySampleRequestVisibility(db.SampleRequests.AsNoTracking()
             .Where(x => x.CompanyId == company && x.IsActive), db.Customers.AsNoTracking(), scope)
             .Where(x => x.Customer.ExternalId != PLMCustomerRules.InternalCustomerExternalId);
@@ -65,6 +77,7 @@ internal sealed class GetSampleRequestAdminSummaryQueryHandler(IPLMReadDbContext
             db, crm, company, resultsAsOf, ct);
         return new SampleRequestAdminSummaryDto
         {
+            AvailableAudiences = available,
             Activities = new SampleActivityReportDto
             {
                 ResultsAsOf = activities.ResultsAsOf, Totals = activities.Totals, Employees = activities.Employees,

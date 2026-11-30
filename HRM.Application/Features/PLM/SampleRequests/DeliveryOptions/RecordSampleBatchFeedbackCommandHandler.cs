@@ -44,11 +44,14 @@ internal sealed class RecordSampleBatchFeedbackCommandHandler(IPLMWriteDbContext
         var content = JsonSerializer.Serialize(command.Options.OrderBy(o => o.TrialId).Select(o => new {
             o.OperationId, o.TrialId, o.Approved, o.ReplyDate, Note = o.Note?.Trim(), Reason = o.CorrectionReason?.Trim() }));
         if (command.PreserveSiblingResults) content = "explicit:" + content;
+        if (command.Options.Any(o => o.Unanswered)) content += ":unanswered:" +
+            string.Join(",", command.Options.Where(o => o.Unanswered).Select(o => o.TrialId).Order());
+        var eventType = command.Options.All(o => o.Unanswered) ? SampleDeliveryRules.BatchFollowUp : EventType;
         var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(content)));
         var replay = await db.SampleRequestWorkflowEvents.AsNoTracking().SingleOrDefaultAsync(e => e.Id == command.OperationId, ct);
         if (replay is not null)
             return replay.CompanyId == company && replay.SampleRequestId == parent.SampleRequestId && replay.RecordedByEmployeeId == actor &&
-                replay.EventType == EventType && replay.RelatedEventId == command.BatchId && replay.Note == hash
+                replay.EventType == eventType && replay.RelatedEventId == command.BatchId && replay.Note == hash
                 ? OperationResult<Guid>.Ok(command.OperationId) : Fail("Operation id is already used with different feedback.");
         if (!command.Options.Any(option => !string.IsNullOrWhiteSpace(option.Note)))
             return Fail("At least one sample feedback note is required.");
@@ -80,6 +83,7 @@ internal sealed class RecordSampleBatchFeedbackCommandHandler(IPLMWriteDbContext
             var result = await sender.Send(new RecordSampleOptionFeedbackCommand {
                 SampleRequestId = parent.SampleRequestId, BatchId = command.BatchId, OperationId = input.OperationId,
                 TrialId = input.TrialId, Approved = input.Approved, ReplyDate = input.ReplyDate, Note = input.Note,
+                Unanswered = input.Unanswered,
                 CorrectionReason = input.CorrectionReason, ExpectedRequestUpdatedDate = parent.UpdatedDate,
                 ExpectedTrialUpdatedDate = current.UpdatedDate, UseExistingTransaction = true,
                 PreserveSiblingResults = !input.Approved,
@@ -95,9 +99,9 @@ internal sealed class RecordSampleBatchFeedbackCommandHandler(IPLMWriteDbContext
                 e.EventType == SampleRequestWorkflowEvents.SampleSent && e.RelatedEventId == command.BatchId &&
                 e.SampleRequestSampleTrialId == t.SampleRequestSampleTrialId))
             .OrderByDescending(t => t.TrialNo).FirstOrDefaultAsync(ct);
-        if (winner is not null && !await completion.ApplyAsync(parent, winner, actor, clock.Now, ct))
+        if (command.Options.Any(o => !o.Unanswered) && winner is not null && !await completion.ApplyAsync(parent, winner, actor, clock.Now, ct))
             return Fail("Formula changed. Reload before saving feedback.");
-        var marker = SampleRequestWorkflowEvents.Create(parent.SampleRequestId, company, actor, clock.Now, EventType, note: hash);
+        var marker = SampleRequestWorkflowEvents.Create(parent.SampleRequestId, company, actor, clock.Now, eventType, note: hash);
         marker.Id = command.OperationId;
         marker.RelatedEventId = command.BatchId;
         db.SampleRequestWorkflowEvents.Add(marker);
@@ -109,7 +113,7 @@ internal sealed class RecordSampleBatchFeedbackCommandHandler(IPLMWriteDbContext
             evt.CompanyId == company && evt.SampleRequestId == parent.SampleRequestId)
             .Select(evt => evt.OccurredAt ?? evt.RecordedAt).SingleAsync(ct);
         var message = SampleBatchFeedbackMessage.Build(parent.ExternalId ?? "", sentAt,
-            command.Options.OrderBy(option => originals[option.TrialId].TrialNo).Select(option => (
+            command.Options.Where(option => !option.Unanswered).OrderBy(option => originals[option.TrialId].TrialNo).Select(option => (
                 originals[option.TrialId].FormulaId is { } formulaId ? codes.GetValueOrDefault(formulaId) : null,
                 option.Approved, option.Note)));
         if (message is not null) SampleRequestWorkflowNotificationQueue.Queue(db, marker, new SendSampleRequestMessageCommand {

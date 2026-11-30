@@ -81,6 +81,12 @@ BE cấu hình ở HRM.Api của môi trường đích; biến môi trường .N
 
 ### Nhiều đợt giao trên một dòng hàng
 
+- FE `SaleOrderRequestedDates` ở danh sách mở rộng và chi tiết dòng dùng cùng
+  feature gate lịch giao hiện có; không có cờ mới. Chỉ từ hai đợt đã lưu trở lên
+  mới thay ô ngày cũ bằng ngày/khối lượng từng đợt. Tắt tính năng, không có lịch
+  hoặc một đợt giữ fallback cũ; không gọi API lịch khi gate tắt. Khi gỡ cờ cần rà
+  thêm hook `useRequestedDeliverySchedules` và hai consumer này.
+
 FE `canRequestDeliverySchedules(roles)` cho phép hook gọi features và form gửi lịch khi có opt-in hoặc role Developer hay SaleUser. Khi cờ local là false, các role khác dùng luồng cũ. Form tạo đơn hiển thị `SaleOrderDeliveryEntry` cho Developer và SaleUser khi BE trả `enabled` và `canEditRequest`. BE kiểm tra hai cờ StorageReady và EnableMultiScheduleUi, quyền chỉnh lịch yêu cầu, phạm vi công ty và quy tắc lưu. Trạng thái phân bổ trong bộ nhớ phải xóa khi đổi phiên kể cả khi cờ false.
 
 - [Options](../HRM.Application/Features/PLM/SaleOrders/DeliverySchedules/DeliveryScheduleOptions.cs), [contract/schema](../HRM.Application/Features/PLM/SaleOrders/DeliverySchedules/README.md). FE `D:/Vietaus_one_websites/VietausOne.FE.Next/src/modules/plm/sale-orders/presentation/config/deliveryScheduleFeature.ts`.

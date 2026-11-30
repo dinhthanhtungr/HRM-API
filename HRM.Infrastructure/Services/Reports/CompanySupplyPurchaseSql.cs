@@ -22,7 +22,7 @@ internal static class CompanySupplyPurchaseSql
         )
         SELECT 'PurchaseOrder'::text AS "Source", po."PurchaseOrderId"::text AS "DocumentKey",
             v.po_no::text AS "DocumentCode", po."PurchaseOrderId" AS "PurchaseOrderId",
-            v.item_code::text AS "ItemCode", 'Supplies'::text AS "Kind", po."CreateDate" AS "Date",
+            v.item_code::text AS "ItemCode", detail.item_name AS "ItemName", 'Supplies'::text AS "Kind", po."CreateDate" AS "Date",
             v.quantity AS "Quantity", ''::text AS "Unit",
             CASE WHEN v.value_versions <> 1 OR duplicate_po.po_count <> 1 THEN NULL ELSE v.amount END AS "Amount",
             CASE WHEN duplicate_po.po_count <> 1 THEN 'AmbiguousPurchaseOrder'
@@ -35,8 +35,10 @@ internal static class CompanySupplyPurchaseSql
             SELECT count(*) po_count FROM "Orders"."PurchaseOrders" p
             WHERE p."CompanyId" = @company AND p."IsActive" AND p."ExternalId" = v.po_no
         ) duplicate_po
-        WHERE EXISTS (
-            SELECT 1 FROM "Orders"."PurchaseOrderDetails" d
+        JOIN LATERAL (
+            SELECT CASE WHEN count(DISTINCT nullif(trim(d."MaterialNameSnapshot"), '')) = 1
+                        THEN min(nullif(trim(d."MaterialNameSnapshot"), '')) END AS item_name
+            FROM "Orders"."PurchaseOrderDetails" d
             LEFT JOIN "Material"."Materials" m ON m."MaterialId" = d."MaterialId" AND m."CompanyId" = @company
             LEFT JOIN "Material"."Categories" c ON c."CategoryId" = m."CategoryId" AND c."CompanyId" = @company
             WHERE d."PurchaseOrderId" = po."PurchaseOrderId" AND d."isActive"
@@ -48,9 +50,10 @@ internal static class CompanySupplyPurchaseSql
                 OR (c."Types" IN ('VTSX','VTVP','VTAT','VTBB','VTBT','VTIT','VTNX','VTTH','VPP')
                     AND upper(split_part(v.item_code,'_',1)) NOT IN ('DVTN','CPPBTT','CDC'))
               )
-        )
+            HAVING count(*) > 0
+        ) detail ON true
           -- Preserve the PLPU cohort; this source is exclusively supplies purchases.
-          AND NOT (po."OrderType" = 'NCC' AND v.item_code ILIKE 'NVL%'
+        WHERE NOT (po."OrderType" = 'NCC' AND v.item_code ILIKE 'NVL%'
               AND v.item_code NOT ILIKE '%VPP%' AND v.item_code NOT ILIKE '%BB%'
               AND coalesce(po."ExternalId",'') NOT ILIKE 'PO%')
         """;

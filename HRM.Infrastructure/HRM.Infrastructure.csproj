@@ -1,4 +1,4 @@
-﻿<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk">
 
   <ItemGroup>
     <ProjectReference Include="..\HRM.Application\HRM.Application.csproj" />
@@ -25,6 +25,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Services/Geminis/Materials/TDS-MSDS-QC-tich-luy-MaterialCode.xlsx" Condition="Exists('Services/Geminis/Materials/TDS-MSDS-QC-tich-luy-MaterialCode.xlsx')" LogicalName="MaterialSpecificationSource.xlsx" />
+    <EmbeddedResource Include="Services/Geminis/Materials/TDS-MSDS-Specifications-English-QC-Master-Rechecked.xlsx" Condition="Exists('Services/Geminis/Materials/TDS-MSDS-Specifications-English-QC-Master-Rechecked.xlsx')" LogicalName="MaterialSpecificationQc.xlsx" />
     <Folder Include="DatabaseContext\Views\Energy\" />
   </ItemGroup>
 
@@ -34,4 +36,5 @@
     <Nullable>enable</Nullable>
   </PropertyGroup>
 
+  <Import Project="..\tools\RequestTiming.Generator\RequestTiming.targets" />
 </Project>

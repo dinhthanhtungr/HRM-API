@@ -1,4 +1,5 @@
 using HRM.Application.Features.DevAndQA.IQC.Commands.CreateEvaluationStandard;
+using HRM.Application.Features.DevAndQA.IQC.Commands.ImportTdsStandards;
 using HRM.Application.Features.DevAndQA.IQC.Commands.PatchEvaluationStandard;
 using HRM.Application.Features.DevAndQA.IQC.Queries.GetEvaluationStandardDetail;
 using HRM.Application.Features.DevAndQA.IQC.Queries.GetEvaluationStandards;
@@ -35,6 +36,14 @@ public sealed class EvaluationStandardsController(ISender sender) : ControllerBa
     {
         var result = await sender.Send(command, ct);
         return result.Success ? CreatedAtAction(nameof(Detail), new { id = result.Data!.Id }, result) : BadRequest(result);
+    }
+
+    /// <summary>Xem trước hoặc bổ sung danh mục 471 chỉ tiêu TDS/SDS cho công ty hiện tại.</summary>
+    [HttpPost("import-tds-catalog")]
+    public async Task<IActionResult> ImportTdsCatalog([FromQuery] bool apply = false, CancellationToken ct = default)
+    {
+        var result = await sender.Send(new ImportTdsStandardsCommand(apply), ct);
+        return result.Success ? Ok(result) : BadRequest(result);
     }
 
     [HttpPatch("{id:guid}")]

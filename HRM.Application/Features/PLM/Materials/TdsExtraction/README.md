@@ -181,6 +181,15 @@ backend vẫn kiểm tra tối đa 30 material codes và 300 chỉ tiêu trướ
   Tên trùng chỉ tạo `suggested`, không gán `materialId`. Không có ứng viên: `unmatched`.
 - Mọi kết quả AI đều yêu cầu kiểm tra; `exact_match` không có nghĩa đã duyệt hoặc đã lưu.
 
+## Lưu thông số công bố theo NVL
+
+Mô hình EF trong schema `Material` tổ chức tài liệu đã xác nhận theo hai cấp.
+
+- `MaterialDocumentRevision` gắn một file nguồn với một NVL và công ty. SHA-256 duy nhất theo cặp công ty/NVL, không phân biệt hoa thường. File có nội dung mới có thể lưu song song với bản cũ ngay cả khi nhà cung cấp dùng lại tên file. Ngày phát hành được giữ nguyên văn, tách khỏi thời điểm nhân viên xác nhận.
+- `MaterialDocumentProperty` giữ từng dòng tên, giá trị, đơn vị, phương pháp, điều kiện, vị trí và trích dẫn nguồn. `SourceRowNumber` bắt đầu từ 1 trong từng phiên bản tài liệu. `EvaluationStandardId` để trống cho đến khi xác định được chỉ tiêu cùng công ty. Một chỉ tiêu có thể xuất hiện ở nhiều dòng với những điều kiện đo khác nhau.
+
+Hai bảng dành cho hồ sơ công bố của nhà cung cấp. Khi xây dựng luồng lưu, ghi đầu tài liệu và các dòng trong cùng giao dịch; xác nhận đúng NVL và kiểm tra file đính kèm thuộc hồ sơ NVL trước khi gán `SourceAttachmentId`. Job trích xuất hiện xuất Excel. Việc đưa một dòng công bố vào tiêu chuẩn nghiệm thu cần QC chọn và xác nhận giới hạn theo nghiệp vụ IQC.
+
 ## Excel
 
 - **Documents**: mỗi file một dòng, hash, status `extracted`/`duplicate`/`failed`, phương pháp chuẩn hóa,
@@ -246,3 +255,11 @@ pipeline upload chỉ đọc DB, SHA-256 skip trước gọi AI, matching mâu t
 Excel giữ literal text và transport Gemini qua fake HTTP.
 Test giả lập không đánh giá độ chính xác của model trên TDS thực hoặc xác nhận LibreOffice đã cài.
 Pilot thật cần tài liệu đại diện và cấu hình Gemini ở môi trường chạy.
+
+## Nhập thông số từ file Excel đã trích xuất
+
+`POST /api/v1/plm/materials/document-import/specifications?apply=false` tự đọc workbook dữ liệu TDS-MSDS-QC-tich-luy-MaterialCode.xlsx đóng gói trong backend (sheet Documents và Specifications). Request chỉ có tham số query apply.
+Backend tự đọc bản TDS-MSDS-Specifications-English-QC-Master-Rechecked.xlsx nhúng trong assembly, sheet Name mapping có Decision, Specification, Original specification variants và Specifications source rows. Dùng bản nguyên thứ tự dòng như lúc QC phân loại.
+
+Mỗi dòng nguồn cần đúng một quyết định trong QC. Chỉ Keep được xét, tên gốc phải thuộc nhóm tên đã gộp của dòng đó. API tra tên Specification chuẩn của QC theo code, Name hoặc NameEn của EvaluationStandard đang hoạt động cùng công ty. Dòng Review, No result, Exclude, Outside scope được đếm trong qc_not_keep. Workbook thiếu ánh xạ dòng, trùng quyết định hoặc tên gốc của dòng Keep lệch nhóm sẽ bị từ chối.
+Dùng tài khoản admin có company và employee. Chỉ lưu giá trị có NVL và chỉ tiêu cùng công ty khớp duy nhất. Ghép Documents theo tên file/SHA256. Preview trả sourceRows, newDocuments, newProperties và skipped theo lý do. Gọi lại API với apply=true để ghi. Dòng đã nhập được đếm ở already_imported, dòng đụng vị trí nhưng khác dữ liệu ở source_row_conflict.

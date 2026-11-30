@@ -17,7 +17,7 @@ public sealed class CompanyOverviewExportTests
     {
         var supplies = new CompanyPurchaseFact[]
         {
-            new() { Source = "PurchaseOrder", Kind = "Supplies", DocumentCode = "=1+1", ItemCode = "VT1", Date = new(2026, 11, 1), Amount = 0m },
+            new() { Source = "PurchaseOrder", Kind = "Supplies", DocumentCode = "=1+1", ItemCode = "VT1", ItemName = "Găng tay", Date = new(2026, 11, 1), Amount = 0m },
             new() { Source = "PurchaseOrder", Kind = "Supplies", DocumentCode = "PO2", ItemCode = "VT2", Date = new(2026, 11, 2), Amount = null, Issue = "MissingOrderedAmount" }
         };
         var report = Report(CompanyPurchaseCalculator.Build(supplies));
@@ -31,10 +31,13 @@ public sealed class CompanyOverviewExportTests
         Assert.Equal(1234.56m, workbook.Worksheet("Doanh số").Cell(11, 7).GetValue<decimal>());
         Assert.Equal("=HYPERLINK(\"x\")", workbook.Worksheet("Doanh số").Cell(11, 3).GetString());
         Assert.Equal("=1+1", workbook.Worksheet("Vật tư").Cell(11, 2).GetString());
-        Assert.Equal(XLDataType.Number, workbook.Worksheet("Vật tư").Cell(11, 5).DataType);
-        Assert.Equal(0m, workbook.Worksheet("Vật tư").Cell(11, 5).GetValue<decimal>());
-        Assert.True(workbook.Worksheet("Vật tư").Cell(12, 5).IsEmpty());
-        Assert.Contains("Thiếu tiền", workbook.Worksheet("Vật tư").Cell(12, 6).GetString());
+        Assert.Equal("Tên vật tư", workbook.Worksheet("Vật tư").Cell(10, 4).GetString());
+        Assert.Equal("Găng tay", workbook.Worksheet("Vật tư").Cell(11, 4).GetString());
+        Assert.True(workbook.Worksheet("Vật tư").Cell(12, 4).IsEmpty());
+        Assert.Equal(XLDataType.Number, workbook.Worksheet("Vật tư").Cell(11, 6).DataType);
+        Assert.Equal(0m, workbook.Worksheet("Vật tư").Cell(11, 6).GetValue<decimal>());
+        Assert.True(workbook.Worksheet("Vật tư").Cell(12, 6).IsEmpty());
+        Assert.Contains("Thiếu tiền", workbook.Worksheet("Vật tư").Cell(12, 7).GetString());
         Assert.DoesNotContain(workbook.Worksheets.SelectMany(x => x.CellsUsed()), x => x.HasFormula);
         Assert.DoesNotContain(workbook.Worksheets.SelectMany(x => x.CellsUsed()), x => x.GetString().Contains("BaseCostSnapshot"));
     }

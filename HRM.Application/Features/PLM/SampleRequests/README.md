@@ -1,6 +1,59 @@
 # Sample Requests — Yêu cầu phối mẫu
 
+## Báo cáo chung Sale / Lab
+
+`GET reports/admin-summary` giữ mặc định `audience=lab` và response Lab cũ.
+`audience=sale` trả phần `sale`, gồm totals, employees, owners, groups và resultsAsOf;
+`availableAudiences` cho FE chọn góc nhìn. Bộ lọc Sale là `saleGroupId` / `saleEmployeeId`.
+Identity chỉ có góc nhìn Sale mở URL Lab cũ nhận báo cáo Sale; API chi tiết Lab
+từ chối Sale-only, kể cả nhánh tìm kiếm. Identity có quyền cả hai mới đổi qua lại.
+`GET reports/sale-details` nhận cùng kỳ/bộ lọc, thêm metric và phân trang; mỗi dòng là
+một TP duy nhất, có số đợt gửi/lượt phản hồi riêng. Summary và detail dùng cùng reader.
+Chi tiết trả thêm `workItem` cho đúng trang TP đã lọc quyền, qua pipeline tiến độ
+dùng chung với drawer Lab; giữ lọc field theo quyền và không tải riêng từng TP.
+Quyền xem báo cáo không cấp quyền thao tác: FE dùng capability của workItem và mở
+workflow hiện hành, các command tiếp tục kiểm tra quyền và điều kiện tại thời điểm lưu.
+
+Quyền: giữ company/customer visibility; Sale còn bị giới hạn ManagerBy là chính mình.
+Leader chỉ mở rộng tới thành viên active thuộc nhóm CMR mình quản lý; quyền xem chung
+khách không mở rộng báo cáo công việc của Sale khác. BGĐ/Dev/Admin/CustomerViewAll
+dùng tập quyền SampleReportCompanyReaders, vẫn giao với visibility hiện hành.
+Lọc nhóm/nhân viên chỉ thu hẹp phạm vi. Nhân viên và nhóm trong dropdown lấy từ owner
+trong phạm vi được xem. Người tạo/gửi VU không thay thế Sale phụ trách TP.
+
+- Period: created/completed/cancelled/labDeclined là số TP theo mốc thật trong kỳ;
+  deliveries là số đợt gửi theo từng loại (batch Event, fallback Trial cho dữ liệu cũ);
+  responses là lượt phản hồi kết quả thực, contacts là lượt liên hệ riêng.
+- Current: waitingLab/Price/Chip/Sample/Unknown là TP còn chờ tại resultsAsOf, gồm tồn
+  từ kỳ trước. Nhóm này có thể trùng TP, không cộng thành tổng. Quy tắc theo dõi TP cũ
+  và chip tùy chọn được tái sử dụng; không tự đưa toàn bộ lịch sử trước cutoff vào báo cáo.
+  waitingLab dùng bộ quyết định công việc chuẩn và đại diện option của đợt, không suy
+  từ việc Lab từng gửi mẫu. Yêu cầu lần mới có thể đồng thời còn chờ phản hồi đợt cũ.
+- Feedback: responded đếm TP duy nhất có kết quả trong kỳ; giá lấy kết quả cuối trong
+  kỳ theo TP, không phụ thuộc VU. Chip/mẫu lấy kết quả mỗi đợt, không nhân theo option.
+  SampleOptionNotSelected không phải phản hồi khách. OptionFollowUp chỉ là liên hệ.
+  Audit option giữ kết quả trong kỳ khi có sửa kết quả sau kỳ; lịch sử thiếu audit dùng
+  ngày/kết quả Trial đã lưu, không đoán từ UpdatedDate. Gửi chưa rõ loại không gán thành chip.
+
+Chỉ đọc dữ liệu, không thêm bảng/cột, không đổi luồng gửi/phản hồi/hoàn thành. Việc
+chuyển người phụ trách dùng ManagerBy hiện tại, không tạo lịch sử phân công giả.
+
+### Theo dõi mẫu chưa phản hồi theo đợt
+
+Option feedback hỗ trợ `unanswered: true` kèm note bắt buộc, `approved: false`; `replyDate` trong nhánh này là ngày liên hệ, lưu vào `SampleOptionFollowUpRecorded.OccurredAt`, không ghi `CustomerReplyDate`. Chỉ dùng cho mẫu đang gửi và chưa có kết quả, giữ cùng kiểm tra quyền Sale/company/ownership, token, đợt gửi mới nhất và điều kiện Lab chưa xử lý tiếp. Mỗi lần lưu thêm sự kiện riêng, retry cùng operation không ghi trùng. Không sửa kết quả, FormulaId, trạng thái TP/VU, không hoàn thành, không phát sự kiện phản hồi Đạt/Không đạt hay CRM outcome. API đọc trả `followUpAt/followUpNote` riêng; FE dùng nhãn Ngày liên hệ. Lịch sử cũ không chuyển đổi, không cần migration.
+
 ## Số lượng nhóm trong menu theo dõi mẫu
+
+Danh sách WorkPriority của Lab/LabAdmin trong nhóm cần xử lý lọc sớm nguồn đã
+được giới hạn quyền: bỏ hồ sơ đóng/tạm dừng Lab trước projection facts; SQL cũng
+loại các trường hợp chắc chắn đang chờ phản hồi kg hoặc giá trước khi đọc toàn bộ
+facts về ứng dụng. Điều kiện sớm chỉ là điều kiện đủ; legacy, nội bộ, lịch sử,
+làm lại và tình huống chưa chắc vẫn qua bộ quyết định chuẩn. Không lọc riêng
+SendSample tại bước này vì facets phải giữ số đếm của các loại việc khác.
+Quyết định chuẩn tiếp tục lọc trước gom khách, đếm và phân trang. Menu counts,
+phạm vi quyền, điều kiện cho phép gửi mẫu trước giá và public contract giữ nguyên.
+
+Nhóm Lab cần gửi mẫu loại cả TP có kg đang theo dõi phản hồi giá (`RequiresCustomerPriceConfirmation`): chưa chấp nhận giá thì thuộc Chờ Sale phản hồi, kể cả Thẻ màu chưa có ngày báo giá. Điều kiện này chỉ phân nhóm/count/phân trang, không thu hồi quyền gửi trước hoặc đổi điều kiện hoàn thành. Legacy và nhánh hoàn thành nội bộ giữ nguyên.
 
 `GET /api/v1/plm/sample-requests/reports/daily?audience=lab&menuCounts=true`
 đọc facts một lần sau company/customer/team/keyword/smart-search/date filters.
@@ -165,6 +218,11 @@ nhập (hoặc dùng tóm tắt thông tin yêu cầu nếu bỏ trống), khôn
 trước hay điều kiện chip đạt. Sự kiện phương án vẫn được lưu; Note chỉ giữ số bộ/kg.
 
 ## Yêu cầu bổ sung trên TP mọi thời điểm
+
+Phân nhóm Lab tách khỏi quyền gửi: công việc gửi mẫu kg có nghĩa vụ giá chưa được
+khách đồng ý nằm Chờ Sale, không tính Cần gửi mẫu/Cần tôi xử lý. Sau đồng ý giá,
+hồ sơ trở về nhóm gửi mẫu. Cả truy vấn SQL và trang facts/đếm nhóm dùng cùng quy tắc;
+quyết định SendSample và API gửi trước trong trường hợp đặc biệt không bị khóa.
 
 Sale có capability workflow và phụ trách TP/nhóm hiện hành được yêu cầu chip, mẫu kg,
 chip kèm mẫu kg hoặc báo giá lại trên cùng TP, kể cả Completed/Cancelled và đã lên đơn.

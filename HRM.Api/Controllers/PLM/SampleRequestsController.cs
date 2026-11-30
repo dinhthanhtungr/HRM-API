@@ -296,8 +296,16 @@ public sealed class SampleRequestsController : ControllerBase
     [HttpGet("reports/admin-summary")]
     public async Task<IActionResult> GetAdminSummary([FromQuery] GetSampleRequestAdminSummaryQuery query, CancellationToken ct)
     {
-        if (!IsValidReportPeriod(query.FromDate, query.ToDate))
+        if (!IsValidReportPeriod(query.FromDate, query.ToDate) || query.Audience is not ("sale" or "lab") ||
+            query.SaleGroupId == Guid.Empty || query.SaleEmployeeId == Guid.Empty)
             return BadRequest("fromDate/toDate must form a valid period of at most 367 days.");
+        return Ok(await _sender.Send(query, ct));
+    }
+
+    [HttpGet("reports/sale-details")]
+    public async Task<IActionResult> GetSaleReportDetails([FromQuery] GetSampleSaleReportDetailsQuery query, CancellationToken ct)
+    {
+        if (!IsValidReportPeriod(query.FromDate, query.ToDate) || !query.HasValidFilters()) return BadRequest("Invalid report period or filters.");
         return Ok(await _sender.Send(query, ct));
     }
 

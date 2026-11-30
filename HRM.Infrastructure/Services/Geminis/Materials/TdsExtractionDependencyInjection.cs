@@ -19,6 +19,7 @@ internal static class TdsExtractionDependencyInjection
         services.AddSingleton<ITdsExtractionCache>(provider => provider.GetRequiredService<TdsCheckpointStore>());
         services.AddSingleton<ITdsJobQueue, TdsJobQueue>();
         services.AddScoped<TdsExtractionAccess>();
+        services.AddScoped<IMaterialSpecificationImport, MaterialSpecificationImport>();
         services.AddScoped<TdsExtractionProcessor>();
         services.AddScoped<TdsLegacyOfficeConverter>();
         services.AddScoped<ITdsDocumentNormalizer, TdsDocumentNormalizer>();

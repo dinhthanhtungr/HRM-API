@@ -95,17 +95,17 @@ internal sealed class CompanyOverviewExcelRenderer : ICompanyOverviewExcelRender
         var summary = report.Purchases.Groups.FirstOrDefault(x => x.Kind == "Supplies");
         var sheet = Start(workbook, "Vật tư", report,
             "Tiền đơn mua chưa VAT: purchase.v_po_ap_invoice_item_reconcile.po_amount_excl_vat; lọc ngày tạo PO, không yêu cầu hóa đơn. Tiền thiếu/không duy nhất để trống, không coi là 0.",
-            ["Ngày tạo PO", "Mã PO", "Mã vật tư", "SL theo view (đơn vị nguồn)", "Tiền đơn mua (VND)", "Cần đối soát"]);
+            ["Ngày tạo PO", "Mã PO", "Mã vật tư", "Tên vật tư", "SL theo view (đơn vị nguồn)", "Tiền đơn mua (VND)", "Cần đối soát"]);
         Row(sheet, 6, "Tiền đơn đã xác định (VND)", summary?.KnownOrderedAmount ?? 0m,
             "Số đơn", summary?.OrderCount ?? 0, "Dòng thiếu tiền", summary?.OrderedAmountIssueCount ?? 0);
         var row = HeaderRow + 1;
         foreach (var item in data.Supplies)
-            Row(sheet, row++, item.Date, item.DocumentCode, item.ItemCode,
+            Row(sheet, row++, item.Date, item.DocumentCode, item.ItemCode, item.ItemName,
                 item.Issue is "AmbiguousPurchaseOrder" or "AmbiguousPurchaseAmount" ? null : item.Quantity,
                 item.Amount, IssueLabel(item.Issue));
-        Finish(sheet, row, 6);
-        Row(sheet, row, "Tổng tiền xác định được", null, null, null, data.Supplies.Sum(x => x.Amount ?? 0m));
-        Row(sheet, row + 1, "Chênh lệch chi tiết − báo cáo", null, null, null,
+        Finish(sheet, row, 7);
+        Row(sheet, row, "Tổng tiền xác định được", null, null, null, null, data.Supplies.Sum(x => x.Amount ?? 0m));
+        Row(sheet, row + 1, "Chênh lệch chi tiết − báo cáo", null, null, null, null,
             data.Supplies.Sum(x => x.Amount ?? 0m) - (summary?.KnownOrderedAmount ?? 0m));
     }
 

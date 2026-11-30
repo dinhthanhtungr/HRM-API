@@ -125,6 +125,6 @@ internal static class CompanyPurchaseSql
               AND NOT (po."OrderType" = 'NCC' AND coalesce(r.item_code,'') ILIKE 'NVL%'
                   AND coalesce(r.item_code,'') NOT ILIKE '%VPP%' AND coalesce(r.item_code,'') NOT ILIKE '%BB%'
                   AND coalesce(po."ExternalId",'') NOT ILIKE 'PO%')
-        ) SELECT * FROM facts
+        ) SELECT facts.*, NULL::text AS "ItemName" FROM facts
         """;
 }

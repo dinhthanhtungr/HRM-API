@@ -21,6 +21,7 @@ public sealed class EvaluationStandardTests
         var service = new EvaluationStandardService(null!, user, new CurrentUserPermissionService(user), new());
         Assert.False((await service.CreateAsync(new() { Code = "MOISTURE", Name = "Độ ẩm" }, default)).Success);
         Assert.False((await service.PatchAsync(new() { Id = Guid.NewGuid() }, default)).Success);
+        Assert.False((await service.ImportTdsAsync(true, default)).Success);
     }
 
     [Fact]
@@ -145,6 +146,32 @@ public sealed class EvaluationStandardTests
         Assert.Equal(1, store.Saves);
         Assert.True((await service.PatchAsync(new() { Id = entity.Id, ClearFields = ["description"] }, default)).Success);
         Assert.Equal(1, store.Saves);
+    }
+
+    [Fact]
+    public async Task TdsCatalogPreviewAndApplyRespectExistingInactiveAndCompany()
+    {
+        var (service, store, user) = Fixture();
+        var items = TdsStandardCatalog.Items;
+        store.ReflectAddedOnSave = true;
+        Assert.Equal(471, items.Length);
+        Assert.Equal(items.Length, items.Select(x => x.Code).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        store.Seed("EvaluationStandards",
+            new EvaluationStandard { CompanyId = user.CompanyId!.Value, Code = "LEGACY", NameEn = items[0].NameEn, Name = items[0].Name },
+            new EvaluationStandard { CompanyId = user.CompanyId.Value, Code = items[1].Code, Name = "Disabled", IsActive = false },
+            new EvaluationStandard { CompanyId = Guid.NewGuid(), Code = items[2].Code, Name = items[2].Name });
+        var preview = (await service.ImportTdsAsync(false, default)).Data!;
+        Assert.Equal(469, preview.Pending);
+        Assert.Equal(1, preview.Conflicts);
+        Assert.Equal(1, preview.Existing);
+        Assert.Equal(0, store.Saves);
+        var applied = (await service.ImportTdsAsync(true, default)).Data!;
+        Assert.Equal(469, applied.Created);
+        Assert.True(store.Transaction.Committed);
+        Assert.All(store.Added.OfType<EvaluationStandard>(), x => Assert.Equal(user.CompanyId, x.CompanyId));
+        var repeated = (await service.ImportTdsAsync(false, default)).Data!;
+        Assert.Equal(0, repeated.Pending);
+        Assert.Equal(470, repeated.Existing);
     }
 
     private static (EvaluationStandardService Service, IqcTestStore Store, IqcWorkflowTests.User User) Fixture()

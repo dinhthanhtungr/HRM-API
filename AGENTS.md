@@ -36,6 +36,7 @@ Quản lý/sửa cách điều hướng: xem [Bảng quản lý điều hướng
 ## Tiếp nhận yêu cầu đặc biệt
 
 - Tin nhắn riêng `save`, `load` hoặc `laod` kích hoạt [quy trình đồng bộ BE/FE qua main](docs/agents/workspace.md#đồng-bộ-befe-qua-main). Hỏi xác nhận cho từng lần trước khi thao tác Git có ghi.
+- Trước khi sửa code, bàn giao sang máy/chat khác hoặc thao tác nhánh, áp dụng [quy tắc phối hợp và nhắc xung đột](docs/agents/workspace.md#phối-hợp-nhiều-máy-nhiều-chat-và-nhánh).
 
 - User yêu cầu tiếp tục từ tên/link/id chat cũ: đọc [Bàn giao chat](docs/agents/chat-handoff.md), chỉ lấy context liên quan; không tự tạo chat, gửi tin hoặc gọi agent con.
 - User báo chậm, tải lâu hoặc giật: đọc [Chẩn đoán hiệu năng HRM](docs/agents/hrm-performance.md); đề xuất phép đo còn thiếu và chờ đồng ý trước khi thêm, trừ khi đã được cho phép rõ trong task.
@@ -95,6 +96,8 @@ Module nghiệp vụ:
 Nếu chưa rõ module, dùng `rg` tìm feature gần nhất rồi đọc README/AGENTS liên quan. Với PLM/Quotation, đọc router module và các phần con đúng trigger. Không đọc các module không liên quan.
 
 ## Cách Làm Việc
+
+- Nghiên cứu, phân tích, đề xuất hoặc bàn giao thay đổi HRM → [Nghiên cứu và đánh giá ảnh hưởng](docs/agents/research-review.md).
 
 Khi sử dụng, giải thích hoặc triển khai thuật ngữ chuyên môn trong task FE/BE (kể cả trao đổi không sửa code), tra và bổ sung mục liên quan trong [README thuật ngữ dùng chung](docs/glossary/README.md), theo quy ước cập nhật tại đó; không nạp toàn bộ danh mục mặc định.
 

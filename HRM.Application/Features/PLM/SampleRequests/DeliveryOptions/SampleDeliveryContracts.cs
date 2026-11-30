@@ -12,6 +12,8 @@ public sealed record SampleDeliveryOption(Guid TrialId, int OptionNo, Guid? Form
 {
     public DateTime? FormulaUpdatedDate { get; init; }
     public bool CanComplete { get; init; }
+    public DateTime? FollowUpAt { get; init; }
+    public string? FollowUpNote { get; init; }
 }
 public sealed record SampleDeliveryBatch(Guid BatchId, DateTime SentDate, bool CanRecord, bool CanCorrect,
     IReadOnlyList<SampleDeliveryOption> Options);
