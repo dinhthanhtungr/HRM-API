@@ -7,6 +7,13 @@ namespace HRM.Application.Tests.Features.PLM.Formulas;
 public sealed class FormulaMaterialMutationRulesTests
 {
     [Theory]
+    [InlineData("SampleSent", true)]
+    [InlineData("Completed", false)]
+    [InlineData("Cancelled", false)]
+    public void ChipEvidenceOnlyUnlocksSentComposition(string status, bool expected)
+        => Assert.Equal(expected, FormulaMaterialMutationRules.CanReplaceMaterials(status, chipOnlyDelivery: true));
+
+    [Theory]
     [InlineData(FormulaStatus.SampleSent)]
     [InlineData(FormulaStatus.Completed)]
     [InlineData(FormulaStatus.Cancelled)]

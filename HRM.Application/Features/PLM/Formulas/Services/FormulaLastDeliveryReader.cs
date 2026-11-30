@@ -5,6 +5,26 @@ namespace HRM.Application.Features.PLM.Formulas.Services;
 
 internal static class FormulaLastDeliveryReader
 {
+    // Lifecycle eligibility only: callers must retain their endpoint and edit permissions.
+    internal static async Task<bool> ReadCompositionEditableAsync(IPLMDbContext db, Guid company,
+        Guid formulaId, string status, CancellationToken ct)
+    {
+        var history = await db.Formulas.AsNoTracking()
+            .Where(f => f.FormulaId == formulaId && f.CompanyId == company && f.IsActive)
+            .Select(f => new
+            {
+                HasChip = db.SampleRequestSampleTrials.Any(t => t.FormulaId == f.FormulaId && t.IsActive &&
+                    t.SampleRequest.CompanyId == company && t.SentDate != null && t.DeliveredSampleQuantityKg == 0),
+                HasKg = db.SampleRequestSampleTrials.Any(t => t.FormulaId == f.FormulaId && t.IsActive &&
+                    t.SampleRequest.CompanyId == company && t.SentDate != null && t.DeliveredSampleQuantityKg > 0),
+                HasUnknownDelivery = db.SampleRequestSampleTrials.Any(t => t.FormulaId == f.FormulaId && t.IsActive &&
+                    t.SampleRequest.CompanyId == company && t.SentDate != null &&
+                    (t.DeliveredSampleQuantityKg == null || t.DeliveredSampleQuantityKg < 0))
+            }).FirstOrDefaultAsync(ct);
+        return history is not null && !history.HasKg &&
+            FormulaMaterialMutationRules.CanReplaceMaterials(status, history.HasChip && !history.HasUnknownDelivery);
+    }
+
     internal sealed class DeliveryRow
     {
         public Guid FormulaId { get; init; }

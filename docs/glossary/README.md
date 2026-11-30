@@ -41,6 +41,11 @@ mở lại để gửi chip rồi kg, từng lần gửi mới có Trial riêng;
 
 ## Giao diện và thao tác
 
+Chỉnh thành phần sau gửi chip / Chip-only composition editing: thay NVL hoặc định
+lượng của VU chỉ có lần gửi chip, giữ phiên bản công thức lúc khách đã nhận.
+Nhãn Đã gửi chip không tự cấp quyền sửa; chỉ cần từng gửi kg thì vẫn khóa thành phần,
+kể cả lần gửi mới nhất là chip. Contract tại README Formula.
+
 Lưu kèm khi xác nhận: lưu thay đổi đang nhập cùng thao tác gửi hoặc hoàn thành,
 không cần bấm Lưu riêng. Ví dụ công thức PLM dùng status transition cho gửi chip;
 gửi mẫu nhiều VU lưu editor trước rồi mới mở bước gửi. Đây là thao tác do người dùng

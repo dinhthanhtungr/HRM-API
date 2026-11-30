@@ -9,9 +9,9 @@ namespace HRM.Application.Features.PLM.Formulas.Services;
 /// </summary>
 internal static class FormulaMaterialMutationRules
 {
-    public static bool CanReplaceMaterials(string? status)
+    public static bool CanReplaceMaterials(string? status, bool chipOnlyDelivery = false)
     {
-        return !string.Equals(status, FormulaStatus.SampleSent.ToString(), StringComparison.OrdinalIgnoreCase) &&
+        return (!string.Equals(status, FormulaStatus.SampleSent.ToString(), StringComparison.OrdinalIgnoreCase) || chipOnlyDelivery) &&
                !string.Equals(status, FormulaStatus.Completed.ToString(), StringComparison.OrdinalIgnoreCase) &&
                !string.Equals(status, FormulaStatus.Cancelled.ToString(), StringComparison.OrdinalIgnoreCase);
     }
@@ -23,9 +23,9 @@ internal static class FormulaMaterialMutationRules
         return !currentItems.SequenceEqual(requestedItems);
     }
 
-    public static void EnsureCanReplaceMaterials(string? status, bool hasCompositionChanges)
+    public static void EnsureCanReplaceMaterials(string? status, bool hasCompositionChanges, bool chipOnlyDelivery = false)
     {
-        if (!hasCompositionChanges || CanReplaceMaterials(status))
+        if (!hasCompositionChanges || CanReplaceMaterials(status, chipOnlyDelivery))
         {
             return;
         }

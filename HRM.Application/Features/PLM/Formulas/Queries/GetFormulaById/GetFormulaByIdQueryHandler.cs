@@ -294,6 +294,8 @@ internal sealed class GetFormulaByIdQueryHandler
             SentByName = formula.SentByName,
             SentDate = formula.SentDate,
             LastDeliveryKind = lastDeliveryKinds.GetValueOrDefault(formula.FormulaId),
+            IsCompositionEditable = await FormulaLastDeliveryReader.ReadCompositionEditableAsync(
+                _dbContext, companyId, formula.FormulaId, formula.Status, cancellationToken),
 
             TotalPrice = realtimeMaterialCost,
             RealtimeMaterialCost = realtimeMaterialCost,

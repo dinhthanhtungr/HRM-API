@@ -9,6 +9,16 @@ lấy lần giao thực tế mới nhất cùng company còn active. Chip Đạt
 SampleSent; FE hiện “Đã gửi chip”, không đưa VU về Approved hoặc tự hoàn thành.
 Không có Trial đã gửi thì LastDeliveryKind=null, không suy từ kế hoạch/số kg yêu cầu.
 
+Chi tiết VU trả `isCompositionEditable` là điều kiện vòng đời, không thay quyền sửa.
+VU SampleSent chỉ có Trial gửi chip (kg=0) được sửa NVL/định lượng mà giữ nhãn
+Đã gửi chip. Kiểm tra toàn bộ lần gửi active cùng company, không chỉ lần gần nhất:
+đã gửi kg, thiếu dữ liệu loại gửi, Completed hoặc Cancelled vẫn khóa. Không có bằng
+chứng gửi chip thì không mở khóa SampleSent. PUT cập nhật kiểm tra lại lịch sử tại BE;
+FE kết hợp flag với quyền hiện tại và trạng thái list/detail, không suy quyền từ nhãn.
+Giữ Trial và snapshot lúc gửi; lần sửa lưu FormulaVersion mới trong cùng transaction.
+Nếu VU đang là nguồn giá chuẩn đã duyệt, thay NVL vẫn đi qua yêu cầu duyệt giá lại.
+Không đổi schema, không mở khóa đổi Product/mã/tên hay restore VU đã gửi.
+
 Lookup item có thể trả NVL nội bộ -N/-B dự kiến (isProcessingPreview=true). GET không ghi DB;
 chỉ khi lưu VU mới resolve reference sang Product thật, tạo/dùng lại hồ sơ SemiFinished và công thức mặc định.
 Create/update lưu cả bộ dữ liệu và FormulaVersion trong transaction; lỗi rollback. Quyền/scope/khóa công thức giữ nguyên.

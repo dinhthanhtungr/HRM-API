@@ -159,7 +159,10 @@ internal sealed class FormulaWriteService
         var hasSentKg = await _dbContext.SampleRequestSampleTrials.AsNoTracking().AnyAsync(x => x.IsActive &&
             x.FormulaId == formula.FormulaId && x.SampleRequest.CompanyId == companyId &&
             x.DeliveredSampleQuantityKg > 0 && x.SentDate != null, cancellationToken);
-        if (hasSentKg || !FormulaMaterialMutationRules.CanReplaceMaterials(formula.Status))
+        var chipOnlyDelivery = !hasSentKg && string.Equals(formula.Status, FormulaStatus.SampleSent.ToString(), StringComparison.OrdinalIgnoreCase) &&
+            await FormulaLastDeliveryReader.ReadCompositionEditableAsync(_dbContext, companyId,
+                formula.FormulaId, formula.Status, cancellationToken);
+        if (hasSentKg || !FormulaMaterialMutationRules.CanReplaceMaterials(formula.Status, chipOnlyDelivery))
         {
             var currentComposition = activeRows
                 .Select(x => new FormulaMaterialCompositionItem(
@@ -181,7 +184,7 @@ internal sealed class FormulaWriteService
                 throw new InvalidOperationException("This formula has been sent in kg. Create a new formula and sample request to change its composition.");
             FormulaMaterialMutationRules.EnsureCanReplaceMaterials(
                 formula.Status,
-                hasCompositionChanges);
+                hasCompositionChanges, chipOnlyDelivery);
 
             // FE có thể gửi lại nguyên danh sách trên form đầy đủ. Ở status bị khóa,
             // payload giống dữ liệu hiện tại là no-op để các field header vẫn được lưu.

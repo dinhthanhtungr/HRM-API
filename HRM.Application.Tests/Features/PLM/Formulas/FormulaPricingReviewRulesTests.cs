@@ -15,7 +15,6 @@ public sealed class FormulaPricingReviewRulesTests
 
     [Theory]
     [InlineData(FormulaStatus.Draft)]
-    [InlineData(FormulaStatus.SampleSent)]
     [InlineData(FormulaStatus.Completed)]
     [InlineData(FormulaStatus.Cancelled)]
     public async Task NonApprovedFormula_DoesNotQueryPricingOrRequestAReview(FormulaStatus status)
