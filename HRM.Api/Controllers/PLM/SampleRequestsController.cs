@@ -101,6 +101,26 @@ public sealed class SampleRequestsController : ControllerBase
         _currentUser = currentUser;
     }
 
+    [HttpGet("customers/{customerId:guid}/overdue-feedback")]
+    public async Task<IActionResult> GetOverdueCustomerFeedback(Guid customerId, CancellationToken cancellationToken)
+    {
+        return Ok(await _sender.Send(
+            new HRM.Application.Features.PLM.SampleRequests.Queries.GetOverdueCustomerFeedbackQuery(customerId),
+            cancellationToken));
+    }
+
+    [HttpPost("{sampleRequestId:guid}/feedback-review/approve")]
+    public async Task<IActionResult> ApproveFeedbackReview(Guid sampleRequestId,
+        [FromBody] FeedbackReviewApprovalInput input, CancellationToken cancellationToken)
+    {
+        var result = await _sender.Send(
+            new HRM.Application.Features.PLM.SampleRequests.Commands.ApproveSampleFeedbackReview(sampleRequestId, input.Reason),
+            cancellationToken);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    public sealed record FeedbackReviewApprovalInput(string? Reason);
+
     /// <summary>Ghi nhận hoặc thu hồi xác nhận giá của khách cho yêu cầu Thẻ màu mới.</summary>
     [HttpPost("{sampleRequestId:guid}/customer-price-confirmation")]
     public async Task<IActionResult> ConfirmCustomerPrice(Guid sampleRequestId,

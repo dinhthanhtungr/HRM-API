@@ -16,7 +16,7 @@ internal static class SampleWorkAssignment
         item.ResponsibleRole = decision.Role;
         item.ResponsibleEmployeeId = decision.Role == "Sale" ? item.ManagerSalesEmployeeId : null;
         item.WorkStatus = decision.Stage;
-        var open = item.SampleRequestStatus is not "Completed" and not "Cancelled" and not "LabDeclined";
+        var open = Workflow.SampleFlowRules.IsOpen(item.SampleRequestStatus);
         var technical = permissions.HasPermission(ApplicationPermissions.PLM.ManageSampleLabWorkflow);
         var mine = decision.Role switch
         {

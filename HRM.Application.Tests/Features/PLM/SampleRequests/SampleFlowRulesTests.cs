@@ -1,4 +1,5 @@
 using HRM.Application.Features.PLM.SampleRequests.Rules;
+using HRM.Application.Features.PLM.SampleRequests.Queries;
 using HRM.Application.Features.PLM.SampleRequests.Services.Workflow;
 using HRM.Application.Features.PLM.Formulas.Commands.UpdateFormulaStatus;
 using HRM.Application.Features.PLM.SampleRequests.Queries.GetSampleRequestDailyWork;
@@ -15,6 +16,22 @@ namespace HRM.Application.Tests.Features.PLM.SampleRequests;
 
 public sealed class SampleFlowRulesTests
 {
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    public void FeedbackReviewIsRequiredOnlyAboveFiveUnansweredSamples(int count, bool requiresReview)
+    {
+        var backlog = new CustomerFeedbackBacklog(count, []);
+        Assert.Equal(requiresReview, backlog.RequiresLeaderReview);
+    }
+
+    [Fact]
+    public void WaitingForFeedbackReviewIsNotOpenForLabWork()
+    {
+        Assert.False(SampleFlowRules.IsOpen(SampleFeedbackReview.Waiting));
+    }
+
     [Theory]
     [InlineData("Approved", true)]
     [InlineData("Draft", false)]

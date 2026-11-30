@@ -41,6 +41,7 @@ internal static class PresentationDependencyInjection
         services.AddHostedService<OutboxProcessor>();
         services.AddHostedService<QuotationPricingApprovalAutoSendWorker>();
         services.AddHostedService<SampleRequestWorkflowNotificationWorker>();
+        services.AddHostedService<SampleFeedbackReminderWorker>();
         services.AddHostedService<SampleRequestConversationSummaryWorker>();
         services.AddScoped<HRM.Application.Features.InternalMail.Services.IInternalMessageReactionEvents,
             HRM.Infrastructure.Services.InternalMail.InternalMessageReactionEvents>();

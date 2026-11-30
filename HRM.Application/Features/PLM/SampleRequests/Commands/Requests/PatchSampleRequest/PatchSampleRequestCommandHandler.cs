@@ -209,6 +209,8 @@ internal sealed class PatchSampleRequestCommandHandler
             return OperationResult<Guid>.Fail("Hồ sơ bán thành phẩm chỉ được cập nhật qua luồng NVL nội bộ.");
         if (sampleRequest.Status == "LabDeclined")
             return OperationResult<Guid>.Fail("Use an additional-work request to resume a Lab-declined request.");
+        if (sampleRequest.Status == Services.Workflow.SampleFeedbackReview.Waiting)
+            return OperationResult<Guid>.Fail("Yêu cầu đang chờ Leader duyệt vì khách còn mẫu chưa phản hồi.");
         var priceStatusError = SampleRequestCustomerPriceRules.ValidateStatusPatch(sampleRequest.Status, request.Status);
         if (priceStatusError is not null) return OperationResult<Guid>.Fail(priceStatusError);
         if (IsStatus(request.Status, SampleRequestStatus.Cancelled) &&

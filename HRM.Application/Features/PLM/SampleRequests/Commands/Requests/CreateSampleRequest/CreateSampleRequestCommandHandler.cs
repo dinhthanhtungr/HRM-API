@@ -4,6 +4,8 @@ using HRM.Application.Abstractions.Security;
 using HRM.Application.Commons.Models;
 using HRM.Application.Features.PLM.SampleRequests.Commands.SendSampleRequestMessage;
 using HRM.Application.Features.PLM.SampleRequests.Rules;
+using HRM.Application.Features.PLM.SampleRequests.Queries;
+using HRM.Application.Features.PLM.SampleRequests.Services.Workflow;
 using HRM.Domain.Entities.AttachmentSchema;
 using HRM.Domain.Entities.SampleRequestSchema;
 using HRM.Domain.Enums.Category;
@@ -136,6 +138,9 @@ internal sealed class CreateSampleRequestCommandHandler
             currentCompanyId,
             cancellationToken);
         initialStatus = SampleRequestCustomerPriceRules.ResolveSubmittedStatus(initialStatus, request.InfoType);
+        var waitingForLeader = !string.Equals(request.RequestType, "private", StringComparison.OrdinalIgnoreCase)
+            && await SampleFeedbackReview.CountAsync(_dbContext, currentCompanyId, request.CustomerId, cancellationToken)
+                > CustomerFeedbackBacklog.MaximumWithoutReview;
 
         if (request.FormulaId.HasValue)
         {
@@ -172,7 +177,7 @@ internal sealed class CreateSampleRequestCommandHandler
             FormulaId = request.FormulaId,
             BranchId = request.BranchId,
             CompanyId = currentCompanyId,
-            Status = initialStatus,
+            Status = waitingForLeader ? SampleFeedbackReview.Waiting : initialStatus,
             RequestType = request.RequestType.Trim(),
             ExpectedQuantity = request.ExpectedQuantity,
             ExpectedPrice = request.ExpectedPrice,
@@ -221,6 +226,17 @@ internal sealed class CreateSampleRequestCommandHandler
             UseDefaultSilentWatchersWhenOmitted = true,
             IsInitialMessage = true
         };
+        if (waitingForLeader)
+        {
+            var deferred = new DeferredSampleFeedbackReview(initialStatus, createdEvent.Id, summary,
+                request.InitialLabRecipientEmployeeIds.ToArray(), request.InitialLabSilentWatcherEmployeeIds?.ToArray());
+            _dbContext.SampleRequestWorkflowEvents.Add(SampleRequestWorkflowEvents.Create(sampleRequestId,
+                currentCompanyId, currentUserId, DateTime.Now, SampleFeedbackReview.Deferred,
+                note: System.Text.Json.JsonSerializer.Serialize(deferred)));
+            await _dbContext.SaveChangesAsync(cancellationToken);
+            if (transaction is not null) await transaction.CommitAsync(cancellationToken);
+            return OperationResult<Guid>.Ok(sampleRequestId, "Đã gửi. Chờ Leader duyệt vì khách còn mẫu chưa phản hồi.");
+        }
         await _dbContext.SaveChangesAsync(cancellationToken);
         var stored = await _sender.Send(initialMessage, cancellationToken);
         if (!stored.Success || stored.Data is null)

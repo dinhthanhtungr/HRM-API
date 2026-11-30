@@ -28,7 +28,8 @@ internal static class SampleFlowRules
     public const string PriceFollowUpDeferred = "CustomerPriceFollowUpDeferred";
 
     public static bool IsLegacy(DateTime createdAt) => createdAt < StartsAt;
-    public static bool IsOpen(string status) => status is not "Completed" and not "Cancelled" and not "LabDeclined";
+    public static bool IsOpen(string status) => status is not "Completed" and not "Cancelled" and not "LabDeclined"
+        and not SampleFeedbackReview.Waiting;
     public static bool IsPending(SampleTrialStatus status) => status is SampleTrialStatus.SampleSent or
         SampleTrialStatus.WaitingCustomerFeedback or SampleTrialStatus.PriceQuote;
 
