@@ -9,17 +9,16 @@ public sealed record DeliveryDateItemDto(Guid? ScheduleId, decimal Quantity,
 /// <summary>Ngày yêu cầu và ngày hứa được ghép theo đúng đợt, không suy ngày hứa từ ngày yêu cầu.</summary>
 public sealed record DeliveryDateSummaryDto(
     [property: JsonConverter(typeof(JsonStringEnumConverter<DeliveryDateMode>))] DeliveryDateMode Mode,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<DeliveryDateSource>))] DeliveryDateSource Source,
     bool CanUpdatePromises, IReadOnlyList<DeliveryDateItemDto> Items)
 {
     internal static DeliveryDateSummaryDto From(DeliveryScheduleWorkspaceDto workspace)
     {
-        if (!workspace.Enabled) return new(DeliveryDateMode.Unavailable, DeliveryDateSource.Unavailable, false, []);
+        if (!workspace.Enabled) return new(DeliveryDateMode.Unavailable, false, []);
         if (workspace.Items.Count == 0)
-            return new(DeliveryDateMode.Single, DeliveryDateSource.Legacy, false,
+            return new(DeliveryDateMode.Single, false,
                 [new(null, workspace.OrderedQuantity, workspace.LegacyRequestedDate, workspace.LegacyPromisedDate, false)]);
         return new(workspace.Items.Count == 1 ? DeliveryDateMode.Single : DeliveryDateMode.Split,
-            DeliveryDateSource.Schedules, workspace.CanEditPromise,
+            workspace.CanEditPromise,
             workspace.Items.OrderBy(x => x.RequestedDate).ThenBy(x => x.Id)
                 .Select(x => new DeliveryDateItemDto(x.Id, x.Quantity, x.RequestedDate, x.PromisedDate, true)).ToArray());
     }

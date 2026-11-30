@@ -36,7 +36,7 @@ public sealed class QuotationPdfBrandingOptions
     public string Slogan { get; init; } =
         "COLOURING YOUR FUTURE WITH SERVICE AT YOUR DOORSTEP";
 
-    public string IsoStandards { get; init; } = "ISO 9001/ISO 14001/ISO 45001";
-    public string? FormCode { get; init; } = "VA-SA-F01(02)";
-    public string? EffectiveDate { get; init; } = "26-10-2020";
+    public string IsoStandards { get; init; } = QuotationPdfDefaults.IsoStandards;
+    public string? FormCode { get; init; } = QuotationPdfDefaults.FormCode;
+    public string? EffectiveDate { get; init; } = QuotationPdfDefaults.EffectiveDate;
 }

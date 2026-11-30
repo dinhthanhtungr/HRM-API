@@ -53,6 +53,11 @@ internal sealed class IsoPdfFooterComponent : IComponent
         _quotation = quotation;
         _formCode = formCode ?? options.FormCode;
         _effectiveDate = effectiveDate ?? options.EffectiveDate;
+        if (quotation is not null)
+        {
+            _formCode = QuotationPdfDefaults.ResolveFooterText(_formCode, QuotationPdfDefaults.FormCode);
+            _effectiveDate = QuotationPdfDefaults.ResolveFooterText(_effectiveDate, QuotationPdfDefaults.EffectiveDate);
+        }
     }
 
     public void Compose(IContainer container)
@@ -98,7 +103,8 @@ internal sealed class IsoPdfFooterComponent : IComponent
             {
                 if (_quotation is not null)
                 {
-                    row.RelativeItem().AlignLeft().Text(_options.IsoStandards).FontSize(PdfTypography.FooterSize);
+                    row.RelativeItem().AlignLeft().Text(QuotationPdfDefaults.ResolveFooterText(
+                        _options.IsoStandards, QuotationPdfDefaults.IsoStandards)).FontSize(PdfTypography.FooterSize);
                     row.RelativeItem().AlignCenter().Text(_effectiveDate ?? string.Empty).FontSize(PdfTypography.FooterSize);
                     row.RelativeItem().AlignRight().Text(_formCode ?? string.Empty).FontSize(PdfTypography.FooterSize);
                 }

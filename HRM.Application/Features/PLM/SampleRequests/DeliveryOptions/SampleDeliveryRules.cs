@@ -52,6 +52,8 @@ internal static class SampleDeliveryRules
         return trials.Any(t => ids.Contains(t.SampleRequestSampleTrialId) && t.CustomerReplyDate.HasValue);
     }
     internal const string OptionFeedback = "SampleOptionFeedbackRecorded";
+    internal const string OptionFollowUp = "SampleOptionFollowUpRecorded";
+    internal const string BatchFollowUp = "SampleBatchFollowUpSaved";
     internal const string OptionNotSelected = "SampleOptionNotSelected";
     internal const string OptionFeedbackCorrection = "SampleOptionFeedbackCorrected";
     internal static IReadOnlyList<SampleRequestSampleTrial> FeedbackTargets(

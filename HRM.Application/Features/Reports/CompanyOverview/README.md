@@ -21,7 +21,8 @@ tùy ý từ FE, không thay endpoint xuất PO cũ hoặc cấp permission mớ
   chênh lệch giá gốc hoặc trường cost nội bộ.
 - Vật tư: chỉ facts Supplies/PurchaseOrder từ reader hiện hành, tiền PO của view đã chống nhân
   dòng hóa đơn; không lấy tiền hóa đơn/tiền nhập. Tiền thiếu để ô trống, tiền 0 là số 0, có cột
-  cảnh báo rõ ràng. Không cộng lượng khác đơn vị; lượng không duy nhất cũng để trống.
+  cảnh báo rõ ràng. Cột **Tên vật tư** sau **Mã vật tư** lấy tên đã lưu trên dòng PO cùng mã.
+  Ô tên để trống khi thiếu tên hoặc khi các dòng phù hợp có nhiều tên khác nhau. Không cộng lượng khác đơn vị; lượng không duy nhất cũng để trống.
 - Mỗi sheet có kỳ, company, thời điểm đọc, cơ sở tính, số header, tổng chi tiết và chênh lệch
   để phát hiện dữ liệu đổi giữa các lượt đọc. Export đọc lại dữ liệu lúc bấm; không cam kết snapshot
   nguyên tử hoặc snapshot đúng thời điểm mở trang. Không tự làm tròn triệu/tỷ trong file.

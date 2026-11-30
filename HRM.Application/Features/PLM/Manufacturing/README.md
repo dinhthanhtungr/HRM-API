@@ -1,5 +1,9 @@
 # Manufacturing workflow
 
+Ứng dụng ngoài có thể sửa ngày hứa nhiều đợt bằng `PATCH /api/v1/plm/production-orders/delivery-schedules/promises` với externalId, detailId/revision và scheduleId/ngày. Dùng chung transaction lịch và notification; một ngày giữ luồng MFG cũ. Không đổi ngày dự kiến sản xuất. Xem [contract PATCH theo mã MFG](../SaleOrders/DeliverySchedules/README.md#patch-ngày-hứa-theo-mã-mfg).
+
+Tra lịch bằng mã lệnh: `GET /api/v1/plm/production-orders/delivery-schedules?externalId=<mã MFG>`. Trả ngày dự kiến sản xuất riêng và từng dòng đơn liên kết với lịch ngày yêu cầu/ngày hứa/khối lượng, Single hoặc Split. Giữ capability xem MFG và scope đọc dòng đơn; không phát thông báo hay sửa ngày. Xem [contract GET theo MFG](../SaleOrders/DeliverySchedules/README.md#get-chỉ-bằng-mã-mfg).
+
 ## Ngày yêu cầu theo đợt trong MFG
 
 Mỗi phần tử `requestedDeliverySchedules` có `merchandiseOrderDetailId` (khóa dòng bán hàng liên kết) và `promisedDate` (nullable, null là chưa hẹn). FE đọc workspace bằng ID đơn/dòng; ngày hứa được gửi trong **một request editor MFG** với `Save`, `UseStock` hoặc `SaveAndCreateFormula`, không ghi qua API lịch riêng và không ghi vào `expectedDate` sản xuất. Trạng thái Mới giữ Hủy thay đổi / Yêu cầu công thức / Yêu cầu xuất kho, không thêm nút Lưu. Sau Mới, nút Lưu hiện hành vẫn dùng chung. Quyền/scope/cờ BE, đơn đóng, lượng giao cũ và revision vẫn được kiểm tra; một ngày giữ luồng cũ.

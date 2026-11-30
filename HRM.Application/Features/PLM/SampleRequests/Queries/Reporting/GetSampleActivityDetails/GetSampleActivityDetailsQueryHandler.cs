@@ -24,6 +24,7 @@ internal sealed class GetSampleActivityDetailsQueryHandler(IPLMReadDbContext db,
             throw new ArgumentException("Invalid activity report filter.");
         var company = user.CompanyId!.Value;
         var scope = await visibility.BuildReadScopeAsync(ct);
+        await SampleSaleReportReader.RequireLabAsync(user, scope, crm, ct);
         var visible = visibility.ApplySampleRequestVisibility(db.SampleRequests.AsNoTracking().Where(x => x.CompanyId == company && x.IsActive),
             db.Customers.AsNoTracking(), scope).Where(x => x.Customer.ExternalId != PLMCustomerRules.InternalCustomerExternalId);
         var rows = SampleActivityQuery.Build(visible, db, crm.ProductPricingVersions.AsNoTracking(),

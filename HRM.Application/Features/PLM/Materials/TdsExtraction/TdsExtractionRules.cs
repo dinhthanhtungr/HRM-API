@@ -6,6 +6,8 @@ namespace HRM.Application.Features.PLM.Materials.TdsExtraction;
 
 public static class TdsExtractionRules
 {
+    public static string NormalizeMaterialCode(string code) => MaterialDocumentFileNameParser.NormalizeMaterialCode(code);
+
     public static bool IsTechnicalOrSafetySheet(string? type) =>
         type?.Trim().ToUpperInvariant() is "TDS" or "SDS" or "MSDS";
 

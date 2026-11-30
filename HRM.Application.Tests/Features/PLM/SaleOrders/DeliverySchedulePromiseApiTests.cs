@@ -7,10 +7,10 @@ namespace HRM.Application.Tests.Features.PLM.SaleOrders;
 public sealed partial class DeliveryScheduleServiceTests
 {
     [Theory]
-    [InlineData(0, DeliveryDateMode.Single, DeliveryDateSource.Legacy)]
-    [InlineData(1, DeliveryDateMode.Single, DeliveryDateSource.Schedules)]
-    [InlineData(2, DeliveryDateMode.Split, DeliveryDateSource.Schedules)]
-    public async Task ReadExplicitlyDistinguishesLegacySingleStoredSingleAndSplit(int count, DeliveryDateMode mode, DeliveryDateSource source)
+    [InlineData(0, DeliveryDateMode.Single)]
+    [InlineData(1, DeliveryDateMode.Single)]
+    [InlineData(2, DeliveryDateMode.Split)]
+    public async Task ReadExplicitlyDistinguishesSingleAndSplitWithoutExposingSource(int count, DeliveryDateMode mode)
     {
         var f = new Fixture();
         if (count < 2) f.B.IsActive = false;
@@ -21,7 +21,6 @@ public sealed partial class DeliveryScheduleServiceTests
         var workspace = (await f.Service.GetAsync(f.Order.MerchandiseOrderId, f.Detail.MerchandiseOrderDetailId, default))!;
         var summary = workspace.DeliveryDates;
         Assert.Equal(mode, summary.Mode);
-        Assert.Equal(source, summary.Source);
         Assert.Equal(count > 0, summary.CanUpdatePromises);
         Assert.Equal(Math.Max(1, count), summary.Items.Count);
         Assert.Equal(1000m, summary.Items.Sum(x => x.Quantity));
@@ -44,7 +43,7 @@ public sealed partial class DeliveryScheduleServiceTests
         }
         using var json = JsonDocument.Parse(JsonSerializer.Serialize(workspace, new JsonSerializerOptions(JsonSerializerDefaults.Web)));
         Assert.Equal(mode.ToString(), json.RootElement.GetProperty("deliveryDates").GetProperty("mode").GetString());
-        Assert.Equal(source.ToString(), json.RootElement.GetProperty("deliveryDates").GetProperty("source").GetString());
+        Assert.False(json.RootElement.GetProperty("deliveryDates").TryGetProperty("source", out _));
         Assert.True(json.RootElement.TryGetProperty("legacyRequestedDate", out _));
     }
 
@@ -54,7 +53,6 @@ public sealed partial class DeliveryScheduleServiceTests
         var f = new Fixture(); f.Options.Value.EnableMultiScheduleUi = false;
         var workspace = (await f.Service.GetAsync(f.Order.MerchandiseOrderId, f.Detail.MerchandiseOrderDetailId, default))!;
         Assert.Equal(DeliveryDateMode.Unavailable, workspace.DeliveryDates.Mode);
-        Assert.Equal(DeliveryDateSource.Unavailable, workspace.DeliveryDates.Source);
         Assert.Empty(workspace.DeliveryDates.Items);
         Assert.False(workspace.DeliveryDates.CanUpdatePromises);
     }

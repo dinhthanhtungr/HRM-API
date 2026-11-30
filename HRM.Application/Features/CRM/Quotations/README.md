@@ -1,5 +1,10 @@
 # Báo giá CRM
 
+Footer PDF báo giá có ba cột: trái `ISO 9001/ISO 14001/ISO 45001`, giữa `26-10-2020`,
+phải `VA-SA-F01(02)`. Cấu hình tại `Pdf:Quotation`; cấu hình null/rỗng/toàn khoảng trắng
+dùng giá trị mặc định trên, không làm mất footer. Giá trị tùy chỉnh không rỗng vẫn được giữ.
+Fallback này áp dụng cho footer báo giá, giữ nguyên cách xử lý footer tài liệu khác.
+
 Tên file export PDF: `VA-SA-F01 {ExternalId}.pdf`; ExternalId vẫn được sanitize.
 Không thay đổi nội dung PDF, quyền export hoặc dữ liệu báo giá.
 

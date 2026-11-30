@@ -10,4 +10,7 @@ public sealed class GetSampleRequestAdminSummaryQuery : IRequest<SampleRequestAd
 {
     public DateOnly FromDate { get; init; }
     public DateOnly ToDate { get; init; }
+    public string Audience { get; init; } = "lab";
+    public Guid? SaleGroupId { get; init; }
+    public Guid? SaleEmployeeId { get; init; }
 }

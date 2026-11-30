@@ -39,6 +39,10 @@ internal sealed class GetSampleDeliveriesQueryHandler(IPLMReadDbContext db, ICur
                 new SampleDeliveryOption(row.Trial.SampleRequestSampleTrialId, i + 1, row.Trial.FormulaId, row.Code,
                     row.Trial.DeliveredSampleQuantityKg, row.Trial.Status.ToString(), row.Trial.CustomerReplyDate,
                     row.Trial.CustomerReplyNote, row.Trial.UpdatedDate) { FormulaUpdatedDate = row.FormulaUpdatedDate,
+                        FollowUpAt = events.FirstOrDefault(e => e.EventType == SampleDeliveryRules.OptionFollowUp &&
+                            e.RelatedEventId == batch.Id && e.SampleRequestSampleTrialId == row.Trial.SampleRequestSampleTrialId)?.OccurredAt,
+                        FollowUpNote = events.FirstOrDefault(e => e.EventType == SampleDeliveryRules.OptionFollowUp &&
+                            e.RelatedEventId == batch.Id && e.SampleRequestSampleTrialId == row.Trial.SampleRequestSampleTrialId)?.Note,
                         CanComplete = !paused && sale && SampleFlowRules.IsOpen(request.Status) && batch.Id == latestBatch && row.Code != null &&
                             KgSampleCompletionRules.IsSatisfied(row.Trial, row.Trial.FormulaId, events, request) }).ToArray();
             var progressed = events.Any(e => e.RecordedAt > batch.RecordedAt && (e.EventType == Rules.SampleRequestWorkflowEvents.FormulaConfirmed ||

@@ -2,9 +2,11 @@
 
 ## Thay đổi ngày hứa từng đợt giao
 
+`PATCH /api/v1/plm/production-orders/delivery-schedules/promises` resolve mã MFG và dùng writer lịch MFG hiện có cho nhiều dòng trong một transaction. Topic/người nhận/payload không đổi; chỉ ngày thực sự đổi mới tạo tin, lỗi bất kỳ dòng hoặc read-back/publish thì rollback cả audit/inbox/outbox. Endpoint mới không sửa hoặc gửi thay luồng một ngày. Xem [contract PATCH](../PLM/SaleOrders/DeliverySchedules/README.md#patch-ngày-hứa-theo-mã-mfg).
+
 `DeliverySchedulePromiseNotifier` tái sử dụng topic 55 cho lịch nhiều đợt. Mỗi đợt đổi ngày gửi một tin cho Sale phụ trách đơn (`ManagerById`, nhân viên hoạt động cùng công ty); chính sách Developer quan sát của NotificationService vẫn áp dụng. Payload lưu ngày cũ/mới, ID đợt, khối lượng, ngày yêu cầu và tham chiếu đơn; không chia sẻ giá. Gán, đổi hoặc xóa ngày hứa đều được biểu diễn; ngày không đổi hoặc chỉ đổi khối lượng không phát tin.
 
-API `PATCH .../delivery-schedules/promises` cũng dùng publisher này cho lịch đã persist chỉ có một đợt. Không áp dụng cho dòng legacy chưa có lịch; không thay hành vi notification ExpectedDate MFG hoặc PUT lịch đầy đủ. Response phân biệt nguồn Single/Split và Legacy/Schedules theo [contract lịch giao](../PLM/SaleOrders/DeliverySchedules/README.md#chỉ-ghi-ngày-hứa-và-gửi-thông-báo).
+API `PATCH .../delivery-schedules/promises` cũng dùng publisher này cho lịch đã persist chỉ có một đợt. Không áp dụng cho dòng legacy chưa có lịch; không thay hành vi notification ExpectedDate MFG hoặc PUT lịch đầy đủ. Response phân biệt một đợt/nhiều đợt bằng mode Single/Split theo [contract lịch giao](../PLM/SaleOrders/DeliverySchedules/README.md#chỉ-ghi-ngày-hứa-và-gửi-thông-báo).
 
 Publisher chạy trong transaction lưu lịch/MFG. Notification, inbox và outbox cùng commit hoặc rollback; transport hiện có xử lý sau commit. Không gọi SignalR/push trực tiếp. Luồng ExpectedDate MFG cũ và người nhận Sale/leader của luồng đó giữ nguyên. Không đổi schema hoặc topic catalog.
 

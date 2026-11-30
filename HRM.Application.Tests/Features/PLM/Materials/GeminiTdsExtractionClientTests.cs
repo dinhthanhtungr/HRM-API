@@ -42,6 +42,26 @@ public sealed class GeminiTdsExtractionClientTests
     }
 
     [Fact]
+    public async Task ExhaustedDailyQuotaWaitsUntilResetBeforeSendingHttp()
+    {
+        var transport = new Transport();
+        using var client = CreateClient(transport, new ExhaustedQuota());
+        var error = await Assert.ThrowsAsync<TdsQuotaWaitException>(() =>
+            client.ExtractAsync(new("text/plain", null, "Density", "utf8_text"), default));
+        Assert.Equal(TimeSpan.FromSeconds(7201), error.Delay);
+        Assert.Null(transport.Body);
+    }
+
+    [Fact]
+    public async Task ProviderQuotaUsesRetryAfter()
+    {
+        using var client = CreateClient(new Transport { Status = HttpStatusCode.TooManyRequests });
+        var error = await Assert.ThrowsAsync<TdsQuotaWaitException>(() =>
+            client.ExtractAsync(new("text/plain", null, "Density", "utf8_text"), default));
+        Assert.Equal(TimeSpan.FromMinutes(3), error.Delay);
+    }
+
+    [Fact]
     public async Task TruncatedResponseIsNotAcceptedAsACompleteExtraction()
     {
         using var client = CreateClient(new Transport { FinishReason = "MAX_TOKENS" });
@@ -61,9 +81,15 @@ public sealed class GeminiTdsExtractionClientTests
         Assert.Equal(expectedCode, error.Code);
     }
 
-    private static GeminiTdsExtractionClient CreateClient(Transport transport)
+    private static GeminiTdsExtractionClient CreateClient(Transport transport, IGeminiRateLimitService? quota = null)
         => new(new HttpClient(transport), Options.Create(new GeminiOptions
-            { Enabled = true, ApiKey = "test-only-placeholder", Model = "gemini-2.5-flash-lite" }), new Quota());
+            { Enabled = true, ApiKey = "test-only-placeholder", Model = "gemini-2.5-flash-lite" }), quota ?? new Quota());
+
+    private sealed class ExhaustedQuota : IGeminiRateLimitService
+    {
+        public AiRateLimitInfoDto GetCurrent(string model) => new() { CanRequest = false, RetryAfterSeconds = 7200 };
+        public AiRateLimitInfoDto TryConsume(string model) => GetCurrent(model);
+    }
 
     private sealed class Quota : IGeminiRateLimitService
     {
@@ -83,6 +109,8 @@ public sealed class GeminiTdsExtractionClientTests
             Body = await request.Content!.ReadAsStringAsync(cancellationToken);
             Uri = request.RequestUri;
             HasKeyHeader = request.Headers.Contains("x-goog-api-key");
+            if (Status == HttpStatusCode.TooManyRequests)
+                return new(Status) { Headers = { RetryAfter = new(TimeSpan.FromMinutes(3)) } };
             var data = JsonSerializer.Serialize(new TdsDocumentData { DocumentType = "TDS", ProductName = "Resin" });
             return new(Status) { Content = new StringContent(JsonSerializer.Serialize(new
                 { candidates = new[] { new { finishReason = FinishReason, content = new { parts = new[] { new { text = data } } } } } })) };

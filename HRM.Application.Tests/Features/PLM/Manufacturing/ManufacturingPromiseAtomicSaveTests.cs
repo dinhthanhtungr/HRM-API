@@ -15,7 +15,7 @@ using Microsoft.Extensions.Options;
 
 namespace HRM.Application.Tests.Features.PLM.Manufacturing;
 
-public sealed class ManufacturingPromiseAtomicSaveTests
+public sealed partial class ManufacturingPromiseAtomicSaveTests
 {
     [Theory]
     [InlineData(false)]
@@ -38,11 +38,13 @@ public sealed class ManufacturingPromiseAtomicSaveTests
 
     public class NotificationIntent : DispatchProxy
     {
+        public bool ThrowOnPublish { get; set; }
         public Store Store { get; set; } = null!;
         public int Count { get; private set; }
         public bool WasCommittedDuringPublish { get; private set; }
         protected override object? Invoke(MethodInfo? method, object?[]? args)
         {
+            if (ThrowOnPublish) throw new InvalidOperationException("Simulated publish failure");
             Count++;
             WasCommittedDuringPublish = Store.Transaction.Committed;
             return Task.FromResult(Guid.NewGuid());
@@ -200,7 +202,7 @@ public sealed class ManufacturingPromiseAtomicSaveTests
             Store.Seed(nameof(Mfg.MerchandiseOrders), Sale);
             Store.Seed(nameof(schedules.MerchandiseOrderDetails), Detail);
             Store.Seed(nameof(schedules.MerchandiseOrderDeliverySchedules), A, b);
-            Store.Seed(nameof(Mfg.MfgOrderPOs), new MfgOrderPO { MfgProductionOrderId = Order.MfgProductionOrderId, ProductionOrder = Order, Detail = Detail, IsActive = true });
+            Store.Seed(nameof(Mfg.MfgOrderPOs), new MfgOrderPO { MfgProductionOrderId = Order.MfgProductionOrderId, MerchandiseOrderDetailId = Detail.MerchandiseOrderDetailId, ProductionOrder = Order, Detail = Detail, IsActive = true });
             var permissions = new CurrentUserPermissionService(User);
             var options = Options.Create(new DeliveryScheduleOptions { StorageReady = true, EnableMultiScheduleUi = true });
             DeliverySchedulePromiseNotifier? notifier = null;

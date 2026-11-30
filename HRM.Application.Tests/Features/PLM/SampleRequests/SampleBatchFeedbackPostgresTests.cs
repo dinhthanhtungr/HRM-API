@@ -21,7 +21,7 @@ public sealed class SampleBatchFeedbackPostgresTests(IsolatedGroupStoragePostgre
     [PostgresGroupStorageFact]
     public Task OneSaveIsAtomicReplaySafeAndOnlyAcceptedFeedbackCompletes() => CheckAsync(postgres, true);
 
-    internal static async Task CheckAsync(IsolatedGroupStoragePostgres postgres, bool accept)
+    internal static async Task CheckAsync(IsolatedGroupStoragePostgres postgres, bool accept, bool followUpOnly = false)
     {
         await using var connection = await postgres.OpenAsync();
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options);
@@ -60,6 +60,58 @@ public sealed class SampleBatchFeedbackPostgresTests(IsolatedGroupStoragePostgre
             ReplyDate = new(2026, 11, 16), Note = "Feedback " + index, CorrectionReason = reason,
             ExpectedRequestUpdatedDate = date, ExpectedTrialUpdatedDate = date };
         var first = Row(0, accept); var second = Row(1, false);
+        if (followUpOnly)
+        {
+            first.Approved = false;
+            first.Unanswered = true;
+            first.Note = "Contacted customer; still waiting";
+            var followUp = new RecordSampleBatchFeedbackCommand { SampleRequestId = parent.SampleRequestId, BatchId = batchId,
+                OperationId = Guid.NewGuid(), ExpectedRequestUpdatedDate = date, Options = [first] };
+            var result = await handler.Handle(followUp, default);
+            Assert.True(result.Success, result.Message);
+            db.ChangeTracker.Clear();
+            Assert.True((await handler.Handle(followUp, default)).Success);
+            Assert.All(await db.SampleRequestSampleTrials.ToListAsync(), t => {
+                Assert.Equal(SampleTrialStatus.SampleSent, t.Status);
+                Assert.Null(t.CustomerReplyDate);
+                Assert.Null(t.CustomerReplyStatus);
+            });
+            Assert.Equal("SampleSent", (await db.SampleRequests.SingleAsync()).Status);
+            Assert.All(await db.Formulas.ToListAsync(), f => Assert.Equal("SampleSent", f.Status));
+            Assert.Equal(0, await db.CustomerInteractions.CountAsync());
+            Assert.Equal(0, await db.OutboxMessages.CountAsync());
+            Assert.False(await db.SampleRequestWorkflowEvents.AnyAsync(e => e.EventType == SampleDeliveryRules.OptionFeedback ||
+                e.EventType == SampleRequestWorkflowEvents.FeedbackRecorded));
+            var recorded = await db.SampleRequestWorkflowEvents.SingleAsync(e => e.EventType == SampleDeliveryRules.OptionFollowUp);
+            Assert.Equal(first.Note, recorded.Note);
+            var read = await new GetSampleDeliveriesQueryHandler(db, sale, permissions, visibility)
+                .Handle(new(parent.SampleRequestId), default);
+            var option = Assert.Single(Assert.Single(read!.Batches).Options, o => o.TrialId == first.TrialId);
+            Assert.Equal(first.Note, option.FollowUpNote);
+            Assert.Equal(first.ReplyDate, option.FollowUpAt);
+            Assert.Null(option.ReplyDate);
+            var current = await db.SampleRequestSampleTrials.SingleAsync(t => t.SampleRequestSampleTrialId == first.TrialId);
+            first.OperationId = Guid.NewGuid(); first.Note = "Called again; waiting for trial";
+            first.ExpectedTrialUpdatedDate = current.UpdatedDate;
+            first.ExpectedRequestUpdatedDate = (await db.SampleRequests.SingleAsync()).UpdatedDate;
+            followUp.OperationId = Guid.NewGuid(); followUp.ExpectedRequestUpdatedDate = first.ExpectedRequestUpdatedDate;
+            result = await handler.Handle(followUp, default);
+            Assert.True(result.Success, result.Message);
+            Assert.Equal(2, await db.SampleRequestWorkflowEvents.CountAsync(e => e.EventType == SampleDeliveryRules.OptionFollowUp));
+            db.ChangeTracker.Clear();
+            first.Unanswered = false; first.OperationId = Guid.NewGuid(); first.Note = "Customer tested; not suitable";
+            first.ExpectedRequestUpdatedDate = (await db.SampleRequests.SingleAsync()).UpdatedDate;
+            first.ExpectedTrialUpdatedDate = (await db.SampleRequestSampleTrials.SingleAsync(t => t.SampleRequestSampleTrialId == first.TrialId)).UpdatedDate;
+            followUp.OperationId = Guid.NewGuid(); followUp.ExpectedRequestUpdatedDate = first.ExpectedRequestUpdatedDate;
+            result = await handler.Handle(followUp, default);
+            Assert.True(result.Success, result.Message);
+            db.ChangeTracker.Clear();
+            var answered = await db.SampleRequestSampleTrials.SingleAsync(t => t.SampleRequestSampleTrialId == first.TrialId);
+            Assert.Equal(SampleTrialStatus.Failed, answered.Status);
+            Assert.Equal(first.ReplyDate, answered.CustomerReplyDate);
+            Assert.Equal(2, await db.SampleRequestWorkflowEvents.CountAsync(e => e.EventType == SampleDeliveryRules.OptionFollowUp));
+            return;
+        }
         second.ReplyDate = new(2026, 11, 1); // A late-row validation failure must roll back the successful first row.
         var command = new RecordSampleBatchFeedbackCommand { SampleRequestId = parent.SampleRequestId, BatchId = batchId,
             OperationId = Guid.NewGuid(), ExpectedRequestUpdatedDate = date,
@@ -139,6 +191,12 @@ public sealed class SampleBatchFeedbackPostgresTests(IsolatedGroupStoragePostgre
         Assert.Equal(trials[0].FormulaId, await SampleDeliveryRules.Representatives(latest, active, db.SampleRequestWorkflowEvents).Select(t => t.FormulaId).SingleAsync());
     }
     private sealed class Clock : IDateTimeProvider { public DateTime Now => new(2026, 11, 16, 10, 0, 0); }
+}
+
+public sealed class SampleUnansweredFollowUpPostgresTests(IsolatedGroupStoragePostgres postgres) : IClassFixture<IsolatedGroupStoragePostgres>
+{
+    [PostgresGroupStorageFact]
+    public Task FollowUpKeepsTrialsPendingAndPreservesHistory() => SampleBatchFeedbackPostgresTests.CheckAsync(postgres, true, true);
 }
 
 public sealed class SampleFailedBatchFeedbackPostgresTests(IsolatedGroupStoragePostgres postgres) : IClassFixture<IsolatedGroupStoragePostgres>

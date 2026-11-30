@@ -316,6 +316,9 @@ TDS (phiếu dữ liệu kỹ thuật) và SDS/MSDS (phiếu an toàn hóa chấ
 nguồn của NVL. Trong Excel đối chiếu, tên gốc là cách viết trên từng tài liệu, còn tên chuẩn
 là tên QC chọn để tra chung, ví dụ “Viscosity” và “Độ nhớt”.
 
+Checkpoint (điểm khôi phục) là tiến độ đã ghi xuống đĩa để chạy tiếp sau gián đoạn.
+Ví dụ job TDS giữ các dòng đã hoàn tất trước khi chờ quota (hạn mức lượt gọi Gemini).
+
 MATERIALIZED CTE / Kết quả truy vấn tạm trong một câu SQL: buộc DB tính riêng phần
 WITH để dùng lại trong câu lệnh đó, không phải cache giữa các request. Điều kiện lọc
 ở query ngoài không tự được đẩy vào phần này. Ví dụ lịch sử kho ghép qc_pairs và
@@ -553,7 +556,7 @@ Feature flag là cờ cấu hình chọn bật/tắt một khả năng hoặc nh
 
 ## Đợt giao và phân bổ phiếu
 
-Ngày yêu cầu (requestedDate) là ngày khách muốn nhận; ngày hứa (promisedDate) là ngày được bộ phận phụ trách cam kết, null nghĩa chưa hẹn. Trong API lịch giao, Single là một đợt, Split là nhiều đợt kể cả trùng ngày; Legacy là dữ liệu một ngày chưa có entity đợt, Schedules là lịch từng đợt đã lưu. Không đồng nhất những ngày này với ngày dự kiến sản xuất của MFG.
+Ngày yêu cầu (requestedDate) là ngày khách muốn nhận; ngày hứa (promisedDate) là ngày được bộ phận phụ trách cam kết, null nghĩa chưa hẹn. Trong API lịch giao, Single là một đợt, Split là nhiều đợt kể cả trùng ngày. Không đồng nhất những ngày này với ngày dự kiến sản xuất của MFG.
 
 Lưu nguyên tử MFG và ngày hứa / Atomic MFG promise save: một request Lưu chung cập nhật thông tin lệnh cùng ngày hứa của các đợt trong một transaction DB. Nếu revision lịch cũ hoặc một bước ghi lỗi thì không commit phần nào. `SaveChanges` trung gian chưa phải commit; mỗi dòng lịch vẫn có revision riêng, còn ngày dự kiến sản xuất giữ độc lập.
 

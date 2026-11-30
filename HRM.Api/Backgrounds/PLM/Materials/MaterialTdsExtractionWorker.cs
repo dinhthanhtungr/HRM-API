@@ -19,7 +19,7 @@ public sealed class MaterialTdsExtractionWorker(IServiceScopeFactory scopes, ITd
             }
             catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
             {
-                queue.Fail(job.JobId, "worker_stopped");
+                if (!job.AllSourceBatches) queue.Fail(job.JobId, "worker_stopped");
                 return;
             }
             catch (Exception exception)

@@ -16,7 +16,7 @@ internal sealed class TdsExcelRenderer : ITdsExcelRenderer
             "Product code / grade", "Manufacturer", "Revision", "Issue date (source)", "Language", "Applications", "Storage",
             "Match status", "Material ID", "Material code", "Candidate codes", "Requires review");
         WriteRow(specifications, 1, "File", "Material code", "Specification", "Value / range (original)", "Unit",
-            "Test method", "Conditions", "Source location", "Evidence (original)", "Requires review", "Validation codes", "SHA256");
+            "Test method", "Conditions", "Source location", "Evidence (original)", "Requires review", "Validation codes", "SHA256", "Document type");
         WriteRow(review, 1, "File", "Code", "Detail");
         var documentRow = 2;
         var specificationRow = 2;
@@ -32,7 +32,7 @@ internal sealed class TdsExcelRenderer : ITdsExcelRenderer
             foreach (var item in data?.Specifications ?? [])
                 WriteRow(specifications, specificationRow++, result.FileName, result.MaterialExternalId,
                     item.Name, item.Value, item.Unit, item.TestMethod, item.Conditions, item.SourceLocation, item.Evidence, "Yes",
-                    string.Join("; ", item.ValidationCodes), result.Hash);
+                    string.Join("; ", item.ValidationCodes), result.Hash, data?.DocumentType);
             foreach (var warning in result.Warnings)
                 WriteRow(review, reviewRow++, result.FileName, warning, "Check the original document before using the extracted data.");
             if (result.Status == "duplicate") WriteRow(review, reviewRow++, result.FileName, "duplicate_content", result.DuplicateOf);

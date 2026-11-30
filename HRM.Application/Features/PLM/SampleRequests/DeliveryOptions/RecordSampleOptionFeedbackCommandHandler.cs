@@ -40,6 +40,13 @@ internal sealed class RecordSampleOptionFeedbackCommandHandler(IPLMWriteDbContex
         var replay = await db.SampleRequestWorkflowEvents.AsNoTracking().SingleOrDefaultAsync(e => e.Id == command.OperationId, ct);
         if (replay is not null)
         {
+            if (command.Unanswered)
+                return replay.CompanyId == company && replay.SampleRequestId == parent.SampleRequestId &&
+                    replay.RecordedByEmployeeId == employee && replay.EventType == SampleDeliveryRules.OptionFollowUp &&
+                    replay.RelatedEventId == command.BatchId && replay.SampleRequestSampleTrialId == command.TrialId &&
+                    replay.OccurredAt == command.ReplyDate && replay.Note == command.Note?.Trim() && !command.Approved &&
+                    string.IsNullOrWhiteSpace(command.CorrectionReason)
+                    ? OperationResult<Guid>.Ok(command.TrialId) : Fail("Operation id is already in use. Reload before retrying.");
             var replayNote = await db.SampleRequestWorkflowEvents.AsNoTracking().Where(e => e.CompanyId == company &&
                 e.SampleRequestId == command.SampleRequestId && e.RelatedEventId == command.OperationId && e.EventType == SampleRequestWorkflowEvents.FeedbackRecorded)
                 .Select(e => e.Note).SingleOrDefaultAsync(ct);
@@ -95,6 +102,23 @@ internal sealed class RecordSampleOptionFeedbackCommandHandler(IPLMWriteDbContex
             v.ChangeReason != "Sample options sent", ct))
             return Fail("A sent formula has changed. Feedback correction is blocked.");
         var now = clock.Now;
+        if (command.Unanswered)
+        {
+            if (command.Approved || selected.CustomerReplyDate.HasValue || selected.Status != SampleTrialStatus.SampleSent ||
+                string.IsNullOrWhiteSpace(command.Note) || !string.IsNullOrWhiteSpace(command.CorrectionReason))
+                return Fail("Follow-up requires an unanswered sent sample and a note; recorded outcomes cannot be cleared.");
+            var followUp = SampleRequestWorkflowEvents.Create(parent.SampleRequestId, company, employee, now,
+                SampleDeliveryRules.OptionFollowUp, command.ReplyDate, command.Note.Trim(), selected.FormulaId, selected.SampleRequestSampleTrialId);
+            followUp.Id = command.OperationId;
+            followUp.RelatedEventId = command.BatchId;
+            db.SampleRequestWorkflowEvents.Add(followUp);
+            parent.UpdatedDate = now;
+            parent.UpdatedBy = employee;
+            selected.UpdatedDate = now;
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+            return OperationResult<Guid>.Ok(command.TrialId);
+        }
         var oldValues = JsonSerializer.SerializeToDocument(batch.Select(t => new { t.SampleRequestSampleTrialId, t.Status, t.CustomerReplyDate, t.CustomerReplyNote }).ToArray());
         SampleDeliveryRules.ApplyFeedback(batch, selected, command.Approved, command.ReplyDate, command.Note?.Trim(), employee, now, command.PreserveSiblingResults);
         var winner = batch.Where(t => t.Status == SampleTrialStatus.Approved).OrderByDescending(t => t.TrialNo).FirstOrDefault();

@@ -59,6 +59,7 @@ public sealed class CompanyPurchaseFact
     public string DocumentCode { get; set; } = "";
     public Guid PurchaseOrderId { get; set; }
     public string ItemCode { get; set; } = "";
+    public string? ItemName { get; set; }
     public string Kind { get; set; } = "Unclassified";
     public DateTime Date { get; set; }
     public decimal Quantity { get; set; }

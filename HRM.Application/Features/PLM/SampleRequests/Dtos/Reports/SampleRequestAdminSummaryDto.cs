@@ -2,6 +2,8 @@ namespace HRM.Application.Features.PLM.SampleRequests.Dtos.Reports;
 
 public sealed class SampleRequestAdminSummaryDto
 {
+    public IReadOnlyList<string> AvailableAudiences { get; init; } = ["lab"];
+    public SampleSaleReportDto? Sale { get; init; }
     public SampleActivityReportDto? Activities { get; init; }
     public DateOnly FromDate { get; init; }
     public DateOnly ToDate { get; init; }

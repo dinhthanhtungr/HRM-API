@@ -14,6 +14,7 @@ public sealed class RecordSampleOptionFeedbackCommand : IRequest<OperationResult
     public Guid OperationId { get; set; }
     public Guid TrialId { get; set; }
     public bool Approved { get; set; }
+    public bool Unanswered { get; set; }
     public DateTime ReplyDate { get; set; }
     public string? Note { get; set; }
     public string? CorrectionReason { get; set; }

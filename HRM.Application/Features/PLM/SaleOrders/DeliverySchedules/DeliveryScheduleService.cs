@@ -179,6 +179,8 @@ public sealed partial class DeliveryScheduleService(IDeliveryScheduleDbContext d
     }
 
     private bool ValidUser() => user.IsAuthenticated && user.CompanyId is { } c && c != Guid.Empty && user.EmployeeId is { } e && e != Guid.Empty;
+    internal async Task<bool> CanReadDetailAsync(Guid orderId, Guid detailId, CancellationToken ct)
+        => ValidUser() && await FindAsync(orderId, detailId, false, ct) is not null;
     private static bool Closed(string status) => new[] { "Canceled", "Cancelled", "Delivered", "Completed" }.Contains(status?.Trim(), StringComparer.OrdinalIgnoreCase);
     private async Task<MerchandiseOrderDetail?> FindAsync(Guid orderId, Guid detailId, bool write, CancellationToken ct)
     {
