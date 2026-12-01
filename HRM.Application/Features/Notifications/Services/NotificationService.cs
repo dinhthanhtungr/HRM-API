@@ -229,7 +229,7 @@ internal sealed partial class NotificationService : INotificationService, IInter
             CreatedAt = now
         }, cancellationToken);
 
-        if (_webPushSender.IsEnabled && resolvedEmployeeIds.Count > 0)
+        if (!request.SuppressWebPush && _webPushSender.IsEnabled && resolvedEmployeeIds.Count > 0)
         {
             await _dbContext.OutboxMessages.AddAsync(new OutboxMessage
             {

@@ -1,5 +1,7 @@
 # Luồng legacy, chip và mẫu kg
 
+Tin gửi mẫu dùng một thông báo cho lần gửi, ghi rõ “kèm chip” nếu lần đó cũng ghi nhận chip. Tin phản hồi theo đợt chỉ liệt kê mã mẫu đạt hoặc báo chưa có mẫu đạt. Tin kết quả giá gửi Lab chỉ lấy kết quả công khai, nội dung Sale chia sẻ và bước gửi sẵn sàng theo workflow. Lab đã nhận hồ sơ được bổ sung vào nhóm nhận phản hồi nếu còn hoạt động và có quyền trong hội thoại.
+
 Việc xuất hiện theo vai trò và contract nút FE: [ROLE_WORK_QUEUES.md](../work/ROLE_WORK_QUEUES.md).
 Lịch quản lý độc lập: [WORK_SCHEDULE.md](../work/WORK_SCHEDULE.md).
 

@@ -1,3 +1,4 @@
+using HRM.Application.Features.PLM.SampleRequests.Services;
 using System.Text.Json;
 using HRM.Application.Commons.Authorization;
 using HRM.Application.Commons.Models;
@@ -44,6 +45,9 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
             await UpdateParticipantStatesAsync(group.InternalConversationId, actor, now, ct);
             await _dbContext.SaveChangesAsync(ct);
         }
+        var delivery = SampleRequestNotificationDelivery.For(TopicNotifications.SampleRequestCustomerPriceFeedbackRecorded, evt.EventType);
+        var notificationPayload = System.Text.Json.Nodes.JsonNode.Parse(message.PayloadJson!)!.AsObject();
+        notificationPayload["sampleRequestAlertMode"] = delivery;
         var notification = await _notificationService.PublishAsync(new PublishNotificationRequest
         {
             UseExactAudience = true, CompanyId = evt.CompanyId, CreatedBy = actor,
@@ -51,7 +55,8 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
             Title = title, Message = body,
             AggregateId = evt.SampleRequestId, AggregateCode = root.RelatedExternalId,
             ConversationId = group.InternalConversationId, MessageId = message.InternalMessageId,
-            PayloadJson = message.PayloadJson, Link = $"/plm/sample-requests/{evt.SampleRequestId}",
+            PayloadJson = notificationPayload.ToJsonString(),
+            SuppressWebPush = delivery != SampleRequestNotificationDelivery.InApp, Link = $"/plm/sample-requests/{evt.SampleRequestId}",
             TargetUserIds = recipients.Where(id => id != actor).ToArray()
         }, ct);
         return OperationResult<SendInternalMessageResultDto>.Ok(new SendInternalMessageResultDto

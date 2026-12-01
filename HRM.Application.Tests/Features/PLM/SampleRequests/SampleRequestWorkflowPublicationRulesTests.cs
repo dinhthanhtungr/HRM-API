@@ -6,16 +6,17 @@ namespace HRM.Application.Tests.Features.PLM.SampleRequests;
 public sealed class SampleRequestWorkflowPublicationRulesTests
 {
     [Theory]
-    [InlineData("CustomerFeedbackRecorded", false)]
+    [InlineData("CustomerFeedbackRecorded", true)]
     [InlineData("LabStandardReceived", false)]
     [InlineData("CustomerPriceAccepted", false)]
     [InlineData("CustomerPriceAcceptanceRevoked", false)]
+    [InlineData("SampleDeliveryReady", true)]
     [InlineData("SampleRequestWorkflowCreated", true)]
     [InlineData("LabFormulaConfirmed", true)]
     [InlineData("SampleSent", true)]
     [InlineData("SampleRequestCancelled", true)]
-    [InlineData("QuotationFormulaFinalized", false)]
-    [InlineData("CustomerPriceFeedbackShared", false)]
+    [InlineData("QuotationFormulaFinalized", true)]
+    [InlineData("CustomerPriceFeedbackShared", true)]
     public void LegacyKeepsOperationalNoticesButSuppressesTrackingNotices(string eventType, bool expected)
     {
         Assert.Equal(expected, SampleRequestWorkflowPublicationRules.ShouldDispatch(new DateTime(2026, 10, 31), eventType));
@@ -23,6 +24,7 @@ public sealed class SampleRequestWorkflowPublicationRulesTests
     }
 
     [Theory]
+    [InlineData("SampleDeliveryReady")]
     [InlineData("SampleRequestWorkflowCreated")]
     [InlineData("LabStandardReceived")]
     [InlineData("LabFormulaConfirmed")]

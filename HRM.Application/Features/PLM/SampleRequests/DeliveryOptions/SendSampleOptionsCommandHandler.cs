@@ -129,7 +129,7 @@ internal sealed class SendSampleOptionsCommandHandler(IPLMWriteDbContext db, ICR
                 {
                     SampleRequestId = parent.SampleRequestId, Type = SampleRequestNotificationType.GeneralMessage,
                     TopicOverride = TopicNotifications.SampleRequestSampleSent,
-                    Message = $"Lab đã gửi {command.Options.Count} option{(includeChip ? " kèm chip" : "")} cho {parent.ExternalId}: {string.Join(", ", command.Options.Select(o => formulas[o.FormulaId].ExternalId))}. Sale vui lòng ghi nhận phản hồi mẫu."
+                    Message = $"Lab đã gửi {command.Options.Count} mẫu{(includeChip ? " kèm chip" : "")}."
                 });
             formula.Status = "SampleSent"; formula.SentDate = command.SentDate; formula.SentBy = employee;
             formula.UpdatedDate = now; formula.UpdatedBy = employee;

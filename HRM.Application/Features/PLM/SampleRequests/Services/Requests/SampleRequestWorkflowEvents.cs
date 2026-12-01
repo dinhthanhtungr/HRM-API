@@ -32,9 +32,9 @@ internal static class SampleRequestWorkflowEvents
     };
     public static SampleRequestWorkflowEvent? CreateSharedPriceFeedback(SampleRequestWorkflowEvent primary, string? customerFeedbackNote)
     {
-        if (string.IsNullOrWhiteSpace(customerFeedbackNote) || primary.RecordedByEmployeeId is not { } actor) return null;
+        if (primary.RecordedByEmployeeId is not { } actor) return null;
         var shared = Create(primary.SampleRequestId, primary.CompanyId, actor, primary.RecordedAt,
-            Services.Workflow.SampleFlowRules.PriceFeedbackShared, primary.OccurredAt, customerFeedbackNote.Trim(),
+            Services.Workflow.SampleFlowRules.PriceFeedbackShared, primary.OccurredAt, customerFeedbackNote?.Trim(),
             primary.FormulaId, primary.SampleRequestSampleTrialId);
         shared.RelatedEventId = primary.Id;
         return shared;

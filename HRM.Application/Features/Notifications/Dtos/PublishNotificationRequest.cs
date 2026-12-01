@@ -12,6 +12,7 @@ public sealed class PublishNotificationRequest
     public Guid? PersonalReminderOwnerId { get; set; }
     // Server-owned audience policy; company Developer monitoring is always added. No public controller accepts this DTO.
     public bool UseExactAudience { get; set; }
+    public bool SuppressWebPush { get; set; }
     // Chỉ luồng chat người dùng bật cờ này; mute vẫn được kiểm tra lại khi dispatch.
     public bool KeepMutedPrivateChatUnread { get; set; }
     public IReadOnlyCollection<Guid>? MentionedEmployeeIds { get; set; }

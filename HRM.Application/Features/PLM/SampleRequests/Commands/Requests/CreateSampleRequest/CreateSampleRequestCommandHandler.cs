@@ -6,6 +6,9 @@ using HRM.Application.Features.PLM.SampleRequests.Commands.SendSampleRequestMess
 using HRM.Application.Features.PLM.SampleRequests.Rules;
 using HRM.Application.Features.PLM.SampleRequests.Queries;
 using HRM.Application.Features.PLM.SampleRequests.Services.Workflow;
+using HRM.Application.Features.PLM.SampleRequests.Services;
+using HRM.Application.Features.Notifications.Dtos;
+using HRM.Application.Features.Notifications.Services;
 using HRM.Domain.Entities.AttachmentSchema;
 using HRM.Domain.Entities.SampleRequestSchema;
 using HRM.Domain.Enums.Category;
@@ -25,17 +28,23 @@ internal sealed class CreateSampleRequestCommandHandler
     private readonly IExternalIdService _externalIdService;
     private readonly ICurrentUser _currentUser;
     private readonly ISender _sender;
+    private readonly SampleRequestRecipientResolver? _recipients;
+    private readonly INotificationService? _notifications;
 
     public CreateSampleRequestCommandHandler(
         IPLMWriteDbContext dbContext,
         IExternalIdService externalIdService,
         ICurrentUser currentUser,
-        ISender sender)
+        ISender sender,
+        SampleRequestRecipientResolver? recipients = null,
+        INotificationService? notifications = null)
     {
         _dbContext = dbContext;
         _externalIdService = externalIdService;
         _currentUser = currentUser;
         _sender = sender;
+        _recipients = recipients;
+        _notifications = notifications;
     }
 
     public async Task<OperationResult<Guid>> Handle(
@@ -234,6 +243,22 @@ internal sealed class CreateSampleRequestCommandHandler
                 currentCompanyId, currentUserId, DateTime.Now, SampleFeedbackReview.Deferred,
                 note: System.Text.Json.JsonSerializer.Serialize(deferred)));
             await _dbContext.SaveChangesAsync(cancellationToken);
+            if (_recipients is not null && _notifications is not null)
+            {
+                var leaders = await _recipients.ResolveSalesGroupLeaderRecipientsAsync(
+                    currentCompanyId, managerByResult.Data, cancellationToken);
+                if (leaders.Count > 0)
+                    await _notifications.PublishAsync(new PublishNotificationRequest
+                    {
+                        CompanyId = currentCompanyId, CreatedBy = currentUserId,
+                        Topic = HRM.Domain.Enums.Notifications.TopicNotifications.SampleRequestUpdated,
+                        Title = "Cần duyệt yêu cầu phối mẫu",
+                        Message = $"{externalId} · Khách còn từ 6 mẫu đã giao chưa phản hồi.",
+                        Link = $"/plm/sample-requests/{sampleRequestId}", AggregateId = sampleRequestId, AggregateCode = externalId,
+                        PayloadJson = """{"sampleRequestAlertMode":"inApp"}""",
+                        UseExactAudience = true, TargetUserIds = leaders.Select(x => x.EmployeeId).ToArray()
+                    }, cancellationToken);
+            }
             if (transaction is not null) await transaction.CommitAsync(cancellationToken);
             return OperationResult<Guid>.Ok(sampleRequestId, "Đã gửi. Chờ Leader duyệt vì khách còn mẫu chưa phản hồi.");
         }

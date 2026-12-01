@@ -20,23 +20,19 @@ public sealed class SampleBatchFeedbackMessageTests
         Assert.DoesNotContain("retry-hash", fallback.Body);
     }
     [Fact]
-    public void IncludesOnlyNonEmptyFeedbackAndKeepsOutcomeAndFormulaCode()
+    public void ListsOnlyApprovedFormulaCodes()
     {
-        var message = SampleBatchFeedbackMessage.Build("TP_31155", new(2026, 11, 15), [
-            ("VU1", true, "  Ok được á  "), ("VU2", false, "  "), ("VU3", false, "Màu chưa đúng")]);
-        Assert.Contains("15/11/2026", message);
-        Assert.Contains("VU1 · Đạt: Ok được á", message);
-        Assert.Contains("VU3 · Không đạt: Màu chưa đúng", message);
-        Assert.DoesNotContain("VU2", message);
-        Assert.Null(SampleBatchFeedbackMessage.Build("TP", new(2026, 11, 15), [("VU", false, null), ("VU2", true, " ")]));
+        Assert.Equal("Mẫu đạt: VU1, VU3.", SampleBatchFeedbackMessage.Build([
+            ("VU1", true), ("VU2", false), (" VU3 ", true), ("vu1", true)]));
+        Assert.Equal("Chưa có mẫu đạt trong đợt này.", SampleBatchFeedbackMessage.Build([("VU2", false)]));
     }
 
     [Fact]
-    public void LongNotesKeepAPreviewOfEverySampleWithinTheExistingMessageLimit()
+    public void ListsAllApprovedCodesInTheBatch()
     {
-        var rows = Enumerable.Range(1, 30).Select(i => ((string?)$"VU{i:00}", true, (string?)new string('x', 5000)));
-        var message = SampleBatchFeedbackMessage.Build(new string('T', 100), new(2026, 11, 15), rows)!;
+        var rows = Enumerable.Range(1, 30).Select(i => ((string?)$"VU{i:00}", true));
+        var message = SampleBatchFeedbackMessage.Build(rows);
         Assert.InRange(message.Length, 1, 2000);
-        foreach (var i in Enumerable.Range(1, 30)) Assert.Contains($"VU{i:00} · Đạt:", message);
+        foreach (var i in Enumerable.Range(1, 30)) Assert.Contains($"VU{i:00}", message);
     }
 }

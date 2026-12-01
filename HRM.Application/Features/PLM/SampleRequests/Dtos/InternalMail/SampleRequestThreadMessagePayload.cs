@@ -30,6 +30,7 @@ internal sealed class SampleRequestThreadMessagePayload
     public string? SaleMessage { get; set; }
 
     public bool IsUrgent { get; set; }
+    public string? SampleRequestAlertMode { get; set; }
 
     public Guid? ReplyToMessageId { get; set; }
 

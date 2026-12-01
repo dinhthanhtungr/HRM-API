@@ -41,7 +41,7 @@ public sealed class ChipThenSampleTests
         var company = Guid.NewGuid(); var actor = Guid.NewGuid();
         evt.CompanyId = company; evt.RecordedByEmployeeId = actor;
         Assert.True(SampleRequestWorkflowPublicationRules.IsTrustedPublication(evt, request.SampleRequestId, company, actor, true));
-        Assert.Equal(SampleRequestNotificationAudience.LabLeaders | SampleRequestNotificationAudience.LabAdmins,
+        Assert.Equal(SampleRequestNotificationAudience.LabTeam | SampleRequestNotificationAudience.LabAdmins,
             SampleRequestNotificationAudienceRules.For(TopicNotifications.SampleRequestMessageCreated, evt.EventType));
     }
     private static readonly DateTime Start = new(2026, 11, 10, 8, 0, 0);

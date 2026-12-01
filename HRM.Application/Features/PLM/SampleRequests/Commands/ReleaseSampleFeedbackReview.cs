@@ -9,6 +9,8 @@ using HRM.Application.Features.PLM.SampleRequests.Commands.SendSampleRequestMess
 using HRM.Application.Features.PLM.SampleRequests.Queries;
 using HRM.Application.Features.PLM.SampleRequests.Rules;
 using HRM.Application.Features.PLM.SampleRequests.Services.Workflow;
+using HRM.Application.Features.Notifications.Dtos;
+using HRM.Application.Features.Notifications.Services;
 using HRM.Domain.Entities.SampleRequestSchema;
 using HRM.Domain.Enums.SampleRequests;
 using MediatR;
@@ -20,7 +22,8 @@ public sealed record ApproveSampleFeedbackReview(Guid SampleRequestId, string? R
 public sealed record ReleaseEligibleSampleFeedbackReviews : IRequest<int>;
 
 internal sealed class SampleFeedbackReviewHandler(
-    IPLMWriteDbContext db, ICurrentUser user, ICustomerVisibilityService visibility, IDateTimeProvider clock)
+    IPLMWriteDbContext db, ICurrentUser user, ICustomerVisibilityService visibility, IDateTimeProvider clock,
+    INotificationService notifications)
     : IRequestHandler<ApproveSampleFeedbackReview, OperationResult<Guid>>,
       IRequestHandler<ReleaseEligibleSampleFeedbackReviews, int>
 {
@@ -96,6 +99,16 @@ internal sealed class SampleFeedbackReviewHandler(
             UseDefaultSilentWatchersWhenOmitted = true
         });
         await db.SaveChangesAsync(ct);
+        await notifications.PublishAsync(new PublishNotificationRequest
+        {
+            CompanyId = request.CompanyId, CreatedBy = actor,
+            Topic = HRM.Domain.Enums.Notifications.TopicNotifications.SampleRequestUpdated,
+            Title = "Yêu cầu đã chuyển sang Lab", Message = request.ExternalId,
+            Link = $"/plm/sample-requests/{request.SampleRequestId}",
+            AggregateId = request.SampleRequestId, AggregateCode = request.ExternalId,
+            PayloadJson = """{"sampleRequestAlertMode":"inbox"}""", SuppressWebPush = true,
+            UseExactAudience = true, TargetUserIds = [request.ManagerBy]
+        }, ct);
         await transaction.CommitAsync(ct);
         return true;
     }

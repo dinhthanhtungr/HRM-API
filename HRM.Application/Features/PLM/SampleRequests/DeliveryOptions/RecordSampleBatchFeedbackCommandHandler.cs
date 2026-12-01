@@ -105,22 +105,21 @@ internal sealed class RecordSampleBatchFeedbackCommandHandler(IPLMWriteDbContext
         marker.Id = command.OperationId;
         marker.RelatedEventId = command.BatchId;
         db.SampleRequestWorkflowEvents.Add(marker);
-        var formulaIds = originals.Values.Where(trial => trial.FormulaId.HasValue).Select(trial => trial.FormulaId!.Value).Distinct().ToArray();
-        var codes = await db.Formulas.AsNoTracking().Where(formula => formula.CompanyId == company &&
-            formula.ProductId == parent.ProductId && formulaIds.Contains(formula.FormulaId))
-            .ToDictionaryAsync(formula => formula.FormulaId, formula => formula.ExternalId, ct);
-        var sentAt = await db.SampleRequestWorkflowEvents.AsNoTracking().Where(evt => evt.Id == command.BatchId &&
-            evt.CompanyId == company && evt.SampleRequestId == parent.SampleRequestId)
-            .Select(evt => evt.OccurredAt ?? evt.RecordedAt).SingleAsync(ct);
-        var message = SampleBatchFeedbackMessage.Build(parent.ExternalId ?? "", sentAt,
-            command.Options.Where(option => !option.Unanswered).OrderBy(option => originals[option.TrialId].TrialNo).Select(option => (
-                originals[option.TrialId].FormulaId is { } formulaId ? codes.GetValueOrDefault(formulaId) : null,
-                option.Approved, option.Note)));
-        if (message is not null) SampleRequestWorkflowNotificationQueue.Queue(db, marker, new SendSampleRequestMessageCommand {
-            SampleRequestId = parent.SampleRequestId, Type = SampleRequestNotificationType.GeneralMessage,
-            TopicOverride = TopicNotifications.SampleRequestCustomerFeedbackRecorded,
-            TitleOverride = $"Phản hồi mẫu theo đợt · {parent.ExternalId}", Message = message
-        });
+        if (eventType == EventType)
+        {
+            var code = winner?.FormulaId is { } winnerFormulaId
+                ? await db.Formulas.AsNoTracking().Where(formula => formula.CompanyId == company
+                    && formula.ProductId == parent.ProductId && formula.FormulaId == winnerFormulaId)
+                    .Select(formula => formula.ExternalId).SingleOrDefaultAsync(ct)
+                : null;
+            var message = SampleBatchFeedbackMessage.Build([(code, winner is not null)]);
+            SampleRequestWorkflowNotificationQueue.Queue(db, marker, new SendSampleRequestMessageCommand
+            {
+                SampleRequestId = parent.SampleRequestId, Type = SampleRequestNotificationType.GeneralMessage,
+                TopicOverride = TopicNotifications.SampleRequestCustomerFeedbackRecorded,
+                TitleOverride = "Phản hồi mẫu theo đợt", Message = message
+            });
+        }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
         return OperationResult<Guid>.Ok(command.OperationId);

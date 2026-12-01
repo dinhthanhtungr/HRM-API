@@ -1,3 +1,4 @@
+using HRM.Application.Features.PLM.SampleRequests.Services;
 using System.Text.Json;
 using HRM.Application.Abstractions.Security;
 using HRM.Application.Commons.Authorization;
@@ -38,6 +39,7 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
             ContentType = ResolveContentType(request), ConversationId = group.InternalConversationId,
             MessageId = message.InternalMessageId, SampleRequestId = request.SampleRequestId,
             ExternalId = root.RelatedExternalId, Type = request.Type.ToString(), IsUrgent = request.IsUrgent,
+            SampleRequestAlertMode = SampleRequestNotificationDelivery.InApp,
             PriceQuoteRequest = request.PriceQuoteRequest
         }, PayloadJsonOptions);
         _dbContext.InternalMessages.Add(message);

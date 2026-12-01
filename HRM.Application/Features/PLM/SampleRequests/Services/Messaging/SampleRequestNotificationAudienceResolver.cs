@@ -24,7 +24,7 @@ public sealed class SampleRequestNotificationAudienceResolver(
             .Where(s => s.CompanyId == companyId && s.IsActive && s.SampleRequestId == sampleRequestId &&
                 s.Product.CompanyId == companyId && s.Product.IsActive &&
                 (s.Product.Category == null || s.Product.Category.CompanyId == companyId))
-            .Select(s => new { s.CustomerId, Category = s.Product.Category != null ? s.Product.Category.ExternalId : null })
+            .Select(s => new { s.CustomerId, s.LabReceivedByEmployeeId, Category = s.Product.Category != null ? s.Product.Category.ExternalId : null })
             .SingleOrDefaultAsync(ct);
         if (request is null) return Array.Empty<Guid>();
 
@@ -45,7 +45,7 @@ public sealed class SampleRequestNotificationAudienceResolver(
                 .Select(m => m.Profile!.Value).Distinct().ToArrayAsync(ct));
         }
 
-        if (audience.HasFlag(SampleRequestNotificationAudience.LabLeaders))
+        if (audience.HasFlag(SampleRequestNotificationAudience.LabTeam))
         {
             var groupTypes = SampleRequestRecipientRules.ResolveDefaultLeaderGroupTypes(request.Category);
             recipients.UnionWith(await db.MemberInGroups.AsNoTracking()
@@ -56,6 +56,13 @@ public sealed class SampleRequestNotificationAudienceResolver(
         }
 
         var roles = new List<string>();
+        if (audience.HasFlag(SampleRequestNotificationAudience.ResponsibleLab)
+            && request.LabReceivedByEmployeeId is { } labEmployeeId)
+        {
+            var labRoles = new[] { ApplicationRoles.Lab.LabUser, ApplicationRoles.Lab.LabAdmin, ApplicationRoles.Developer };
+            if (await RoleEmployees(companyId, labRoles).ContainsAsync(labEmployeeId, ct))
+                recipients.Add(labEmployeeId);
+        }
         if (audience.HasFlag(SampleRequestNotificationAudience.LabAdmins)) roles.AddRange(ApplicationRoleSets.Notifications.SampleRequestLabAdmins);
         if (audience.HasFlag(SampleRequestNotificationAudience.Presidents)) roles.AddRange(ApplicationRoleSets.Notifications.SampleRequestPriceReviewers);
         if (roles.Count > 0) recipients.UnionWith(await RoleEmployees(companyId, roles).ToArrayAsync(ct));

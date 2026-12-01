@@ -7,14 +7,14 @@ namespace HRM.Application.Tests.Features.PLM.SampleRequests;
 public sealed class WorkflowMessageTextTests
 {
     [Fact]
-    public void LabQuotationCompletionDoesNotAppendSaleNextTask()
+    public void LabQuotationCompletionIncludesSaleNextTask()
     {
         var text = WorkflowMessageText.Build(new() { EventType = SampleFlowRules.QuotationFinalized },
             null, "Lab đã hoàn thành công thức báo giá", "VU-1",
             WorkflowMessageText.Next("AwaitingSaleDecision"), false, null, null);
         Assert.Contains("Lab đã hoàn thành công thức báo giá", text.Body);
         Assert.Contains("Công thức: VU-1", text.Body);
-        Assert.DoesNotContain("Tiếp theo:", text.Body);
+        Assert.Contains("Tiếp theo: Sale hoàn thành hồ sơ hoặc yêu cầu chạy mẫu.", text.Body);
     }
 
     [Theory]
@@ -27,9 +27,7 @@ public sealed class WorkflowMessageTextTests
         var evt = new SampleRequestWorkflowEvent { EventType = SampleFlowRules.PriceFeedbackShared, Note = "Khách đề nghị làm mẫu" };
         var text = WorkflowMessageText.Build(evt, parent, "fallback", "VU-1", "Lab chuẩn bị mẫu.", false, "SECRET_OVERRIDE", null);
         Assert.Equal(title, text.Title);
-        Assert.Contains("Nội dung gửi Lab: Khách đề nghị làm mẫu", text.Body);
-        Assert.Contains("Công thức: VU-1", text.Body);
-        Assert.DoesNotContain("Tiếp theo:", text.Body);
+        Assert.Equal($"{title} · Khách đề nghị làm mẫu · Lab chuẩn bị mẫu.", text.Body);
         Assert.DoesNotContain("SECRET", text.Body);
     }
 
@@ -39,8 +37,7 @@ public sealed class WorkflowMessageTextTests
         var text = WorkflowMessageText.Build(new() { EventType = SampleFlowRules.PriceFeedbackShared, Note = "Bổ sung" },
             new() { EventType = "CustomerPriceAccepted" }, "fallback", null, "Lab làm mẫu", true, null, null);
         Assert.Equal("Sale cập nhật nội dung phản hồi khách", text.Title);
-        Assert.Contains("Kết quả hiện tại: Khách đồng ý giá", text.Body);
-        Assert.DoesNotContain("Tiếp theo", text.Body);
+        Assert.Equal("Khách đồng ý giá · Bổ sung", text.Body);
     }
 
     [Fact]

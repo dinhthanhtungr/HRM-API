@@ -633,7 +633,6 @@ internal sealed class PatchSampleRequestCommandHandler
             }
         }
 
-        var startedProcessing = false;
 
         if (selectsSentSampleFormula && await Services.Workflow.SampleFollowUpRules.IsLegacyAsync(_dbContext, sampleRequest, cancellationToken))
         {
@@ -652,7 +651,7 @@ internal sealed class PatchSampleRequestCommandHandler
         }
         else
         {
-            startedProcessing = ApplyStatusRules(sampleRequest, patchedProduct, request);
+            ApplyStatusRules(sampleRequest, patchedProduct, request);
         }
 
         var completedByFormulaSelection =
@@ -776,23 +775,6 @@ internal sealed class PatchSampleRequestCommandHandler
             catch (DbUpdateConcurrencyException)
             {
                 return OperationResult<Guid>.Fail("Sample request changed concurrently. Reload before saving.");
-            }
-
-            if (startedProcessing)
-            {
-                var sendResult = await SendStartedProcessingMessageAsync(
-                    sampleRequest.SampleRequestId,
-                    sampleRequest.ExternalId,
-                    patchedProduct!.ColourCode,
-                    patchedProduct.Name,
-                    cancellationToken);
-
-                if (!sendResult.Success)
-                {
-                    return OperationResult<Guid>.Ok(
-                        sampleRequest.SampleRequestId,
-                        $"Updated sample request successfully, but could not send start-processing notification: {sendResult.Message}");
-                }
             }
 
             if (completedByFormulaSelection)
@@ -1146,34 +1128,6 @@ internal sealed class PatchSampleRequestCommandHandler
         return false;
     }
 
-    private Task<OperationResult<SendInternalMessageResultDto>> SendStartedProcessingMessageAsync(
-        Guid sampleRequestId,
-        string sampleRequestExternalId,
-        string? colourCode,
-        string? productName,
-        CancellationToken cancellationToken)
-    {
-        return _sender.Send(new SendSampleRequestMessageCommand
-        {
-            SampleRequestId = sampleRequestId,
-            Type = SampleRequestNotificationType.GeneralMessage,
-            Message = BuildStartedProcessingMessage(sampleRequestExternalId, colourCode, productName),
-            TopicOverride = TopicNotifications.SampleRequestUpdated,
-            TitleOverride = "Lab đã bắt đầu xử lý yêu cầu phối mẫu"
-        }, cancellationToken);
-    }
-
-    private static string BuildStartedProcessingMessage(
-        string sampleRequestExternalId,
-        string? colourCode,
-        string? productName)
-    {
-        var normalizedColourCode = string.IsNullOrWhiteSpace(colourCode) ? "Chưa có" : colourCode.Trim();
-        var normalizedProductName = string.IsNullOrWhiteSpace(productName) ? "Chưa có" : productName.Trim();
-
-        return $"Lab đã bắt đầu xử lý yêu cầu phối mẫu {sampleRequestExternalId}.\nMã màu: {normalizedColourCode}\nTên sản phẩm: {normalizedProductName}";
-    }
-
     private async Task<OperationResult<SendInternalMessageResultDto>> SendFormulaCompletedMessageAsync(
         Guid sampleRequestId,
         string sampleRequestExternalId,
@@ -1196,7 +1150,8 @@ internal sealed class PatchSampleRequestCommandHandler
             Type = SampleRequestNotificationType.GeneralMessage,
             Message = $"Công thức {formulaCode} của yêu cầu phối mẫu {sampleRequestExternalId} đã hoàn thành, sẵn sàng lên đơn hàng.",
             TopicOverride = TopicNotifications.SampleRequestFormulaCompleted,
-            TitleOverride = "Công thức hoàn thành, sẵn sàng cho báo giá"
+            LinkOverride = $"/plm/sample-requests/{sampleRequestId}?tab=formulas",
+            TitleOverride = "Công thức hoàn thành, sẵn sàng lên đơn"
         }, cancellationToken);
     }
 

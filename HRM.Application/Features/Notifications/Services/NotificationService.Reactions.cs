@@ -67,6 +67,7 @@ internal sealed partial class NotificationService
         var payload = JsonSerializer.Serialize(new
         {
             kind = "messageReaction",
+            sampleRequestAlertMode = topic == TopicNotifications.SampleRequestMessageReacted ? "inbox" : null,
             seenReactionActorIds = seenActors.OrderBy(id => id).ToArray(),
             personalActivityAt = activityAt,
             reactionActorCount = reactions.Length,
@@ -120,7 +121,7 @@ internal sealed partial class NotificationService
             PayloadJson = JsonSerializer.Serialize(new OutboxEnvelope
             { CompanyId = companyId, NotificationId = notification.Id, TargetUserIds = [author], TargetRoles = [], TargetTeamIds = [] })
         });
-        if (_webPushSender.IsEnabled)
+        if (_webPushSender.IsEnabled && topic != TopicNotifications.SampleRequestMessageReacted)
             _dbContext.OutboxMessages.Add(new OutboxMessage
             {
                 Type = NotificationOutboxTypes.WebPush, CreatedAt = now,

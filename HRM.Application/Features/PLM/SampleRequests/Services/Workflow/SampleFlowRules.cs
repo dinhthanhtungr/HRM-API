@@ -8,6 +8,7 @@ namespace HRM.Application.Features.PLM.SampleRequests.Services.Workflow;
 internal static class SampleFlowRules
 {
     public static readonly DateTime StartsAt = new(2026, 11, 1);
+    public const string DeliveryReady = "SampleDeliveryReady";
     public const string QuotationFinalized = "QuotationFormulaFinalized";
     public const string StandardPriceApproved = "StandardPriceApproved";
     public const string ChipFinalized = "ChipFormulaFinalized";

@@ -373,8 +373,8 @@ internal sealed class UpdateFormulaStatusCommandHandler
                     SampleRequestId = target.SampleRequestId,
                     Type = SampleRequestNotificationType.GeneralMessage,
                     Message = isChip
-                        ? $"Lab đã gửi chip cho yêu cầu {target.ExternalId}, lần {sampleTrial.TrialNo}. Công thức: {formula.ExternalId}. Sale vui lòng ghi nhận phản hồi màu."
-                        : $"Lab đã gửi {deliveredQuantity:0.####} kg mẫu{(includeChip ? " kèm chip" : "")} cho yêu cầu {target.ExternalId}, lần {sampleTrial.TrialNo}. Công thức: {formula.ExternalId}. Sale vui lòng ghi nhận phản hồi khách.",
+                        ? "Lab đã gửi chip."
+                        : $"Lab đã gửi mẫu {deliveredQuantity:0.####} kg{(includeChip ? " kèm chip" : "")}.",
                     TopicOverride = TopicNotifications.SampleRequestSampleSent,
                     TitleOverride = isChip ? "Lab đã gửi chip" : "Lab đã gửi mẫu"
                 });

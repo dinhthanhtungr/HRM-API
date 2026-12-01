@@ -59,6 +59,8 @@ internal sealed class ProcessOverdueSampleFeedbackRemindersHandler(
                 Title = "Yêu cầu phối mẫu cần phản hồi",
                 Message = $"{recipient.ExternalId} đã quá 7 ngày chưa có phản hồi về {breakdown}. Vui lòng ghi nhận phản hồi của khách.",
                 Link = $"/plm/sample-requests/{recipient.SampleRequestId}",
+                PayloadJson = """{"sampleRequestAlertMode":"inbox"}""",
+                SuppressWebPush = true,
                 AggregateId = recipient.SampleRequestId, AggregateCode = recipient.ExternalId,
                 UseExactAudience = true, TargetUserIds = [recipient.ManagerBy]
             }, ct);

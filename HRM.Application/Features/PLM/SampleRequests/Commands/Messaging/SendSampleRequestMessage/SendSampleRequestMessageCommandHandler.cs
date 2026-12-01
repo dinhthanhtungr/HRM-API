@@ -119,6 +119,7 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
                 x.CreatedDate,
                 x.CompanyId,
                 x.ManagerBy,
+                x.LabReceivedByEmployeeId,
                 x.RequestType,
                 CustomerExternalId = x.Customer.ExternalId,
                 ColourCode = x.Product.ColourCode,
@@ -227,7 +228,13 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
             return OperationResult<SendInternalMessageResultDto>.Fail(mentionResult.Message!);
         var mentions = mentionResult.Data!;
         var mentionedIds = mentions.Select(m => m.EmployeeId).Where(id => id != currentEmployeeId.Value).ToArray();
-        var notificationAudience = request.IsInitialMessage ? Array.Empty<Guid>()
+        var topic = request.TopicOverride ?? ResolveTopic(request.Type);
+        var audience = SampleRequestNotificationAudienceRules.For(topic, workflowEvent?.EventType);
+        var labTeamIds = request.IsInitialMessage || audience.HasFlag(SampleRequestNotificationAudience.LabTeam)
+            ? await _notificationAudience.ResolveAsync(sampleRequest.CompanyId, sampleRequest.SampleRequestId,
+                TopicNotifications.SampleRequestMessageCreated, cancellationToken)
+            : Array.Empty<Guid>();
+        var notificationAudience = request.IsInitialMessage || audience == SampleRequestNotificationAudience.LabTeam ? labTeamIds
             : await _notificationAudience.ResolveAsync(sampleRequest.CompanyId,
                 sampleRequest.SampleRequestId, request.TopicOverride ?? ResolveTopic(request.Type), cancellationToken,
                 workflowEvent?.EventType);
@@ -279,7 +286,7 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
         targetUserIds.Add(currentEmployeeId.Value);
 
         var silentWatcherIds = requestedSilentWatcherIds
-            .Where(x => x != Guid.Empty)
+            .Where(x => x != Guid.Empty && !labTeamIds.Contains(x))
             .Distinct()
             .ToArray();
         if (useDefaultSilentWatchers)
@@ -337,7 +344,15 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
             targetUserIds,
             silentWatcherIds,
             defaultRecipients.Where(r => r.Source == SampleRequestRecipientSources.Default)
-                .Select(r => r.EmployeeId).ToArray(),
+                .Select(r => r.EmployeeId)
+                .Concat(labTeamIds.Where(eligible.Contains))
+                .Concat(topic == TopicNotifications.SampleRequestDataChangeRequested
+                    ? (extraRecipientEmployeeIds.Data ?? Array.Empty<Guid>()).Where(eligible.Contains)
+                    : Array.Empty<Guid>())
+                .Concat((request.TopicOverride == TopicNotifications.SampleRequestCustomerFeedbackRecorded
+                    && sampleRequest.LabReceivedByEmployeeId is { } labEmployeeId
+                    && notificationAudience.Contains(labEmployeeId) && eligible.Contains(labEmployeeId))
+                    ? [labEmployeeId] : Array.Empty<Guid>()).ToArray(),
             cancellationToken);
 
         var now = request.RestoreInitialSummaryHistory ? sampleRequest.CreatedDate : DateTime.Now;
@@ -369,6 +384,9 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
         if (internalMessage.IsDeleted)
             return OperationResult<SendInternalMessageResultDto>.Fail("Initial summary was deleted.");
 
+        var deliveryMode = SampleRequestNotificationDelivery.For(
+            request.TopicOverride ?? ResolveTopic(request.Type), workflowEvent?.EventType,
+            request.IsInitialMessage, request.IsUrgent || mentionedIds.Length > 0);
         if (existingMessage is null)
         {
             internalMessage.PayloadJson = JsonSerializer.Serialize(new SampleRequestThreadMessagePayload
@@ -384,6 +402,7 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
                 Type = request.Type.ToString(),
                 SaleMessage = message,
                 IsUrgent = request.IsUrgent,
+                SampleRequestAlertMode = deliveryMode,
                 ReplyToMessageId = internalMessage.ReplyToMessageId,
                 DataChangeRequest = request.DataChangeRequest,
                 FormulaChangeRequest = request.FormulaChangeRequest,
@@ -438,8 +457,9 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
         var notificationRecipients = await ResolveNotificationRecipientsAsync(
             conversation.InternalConversationId,
             currentEmployeeId.Value,
-            request.IsInitialMessage ? request.NotificationRecipientEmployeeIdsOverride
-                : notificationAudience.Concat(mentionedIds).Distinct().ToArray(),
+            request.IsInitialMessage ? request.NotificationRecipientEmployeeIdsOverride?.Union(labTeamIds.Where(eligible.Contains)).ToArray()
+                : notificationAudience.Concat(extraRecipientEmployeeIds.Data ?? Array.Empty<Guid>())
+                    .Where(eligible.Contains).Concat(mentionedIds).Distinct().ToArray(),
             cancellationToken);
 
         var targetNotificationIds = notificationRecipients.TargetEmployeeIds.Concat(mentionedIds).Distinct().ToArray();
@@ -447,12 +467,13 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
         var notificationId = await _notificationService.PublishAsync(new PublishNotificationRequest
         {
             UseExactAudience = !request.IsInitialMessage,
+            SuppressWebPush = deliveryMode == SampleRequestNotificationDelivery.Inbox,
             MentionedEmployeeIds = mentionedIds,
             CompanyId = sampleRequest.CompanyId,
             CreatedBy = currentEmployeeId.Value,
             CreatedByNameSnapshot = createdByName ?? _currentUser.UserName,
             Topic = request.TopicOverride ?? ResolveTopic(request.Type),
-            Severity = request.IsUrgent ? NotificationSeverity.Warning : NotificationSeverity.Info,
+                    Severity = request.IsUrgent ? NotificationSeverity.Warning : NotificationSeverity.Info,
             Title = title,
             Message = $"{sampleRequest.ExternalId}: {internalMessage.Body}",
             Link = sampleRequestLink,

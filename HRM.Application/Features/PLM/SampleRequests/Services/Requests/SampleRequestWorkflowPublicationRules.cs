@@ -7,15 +7,19 @@ internal static class SampleRequestWorkflowPublicationRules
     // Outcome history is always persisted. Pricing chat requires an explicit private note.
     // Previously published messages retain their original retry/visibility handling.
     internal static bool ShouldPublishMessage(SampleRequestWorkflowEvent evt)
-        => !SampleRequestPriceFeedbackVisibility.IsPriceEvent(evt.EventType) ||
-            !string.IsNullOrWhiteSpace(evt.Note) || evt.MessageId.HasValue;
+        => Services.SampleRequestNotificationDelivery.For(HRM.Domain.Enums.Notifications.TopicNotifications.SampleRequestMessageCreated,
+                evt.EventType) != Services.SampleRequestNotificationDelivery.History &&
+            (!SampleRequestPriceFeedbackVisibility.IsPriceEvent(evt.EventType) ||
+            !string.IsNullOrWhiteSpace(evt.Note) || evt.MessageId.HasValue);
 
     // Legacy operational notices remain; tracking-only events must not introduce new notices.
     public static bool ShouldDispatch(DateTime requestCreatedAt, string eventType)
         => !Services.Workflow.SampleFlowRules.IsLegacy(requestCreatedAt) ||
             eventType is SampleRequestWorkflowEvents.Created or SampleRequestWorkflowEvents.FormulaConfirmed or
                 SampleRequestWorkflowEvents.SampleSent or SampleRequestWorkflowEvents.RequestCancelled or SampleRequestWorkflowEvents.LabNote or
-                Services.Workflow.SampleFlowRules.StandardPriceApproved;
+                SampleRequestWorkflowEvents.FeedbackRecorded or Services.Workflow.SampleFlowRules.PriceFeedbackShared or
+                DeliveryOptions.RecordSampleBatchFeedbackCommandHandler.EventType or
+                Services.Workflow.SampleFlowRules.StandardPriceApproved or Services.Workflow.SampleFlowRules.QuotationFinalized or Services.Workflow.SampleFlowRules.DeliveryReady;
 
     // A recorded business action may publish its system notice even when its actor cannot
     // chat in General. This never grants conversation membership or changes recipient scope.
@@ -34,6 +38,6 @@ internal static class SampleRequestWorkflowPublicationRules
                 Services.Workflow.SampleFlowRules.LabFinalizationRequested or Services.Workflow.SampleFlowRules.LowerPriceRequested or
                 Services.Workflow.SampleFlowRules.PriceFollowUpDeferred or Services.Workflow.SampleFlowRules.ChipFinalizationRequested or
                 Services.Workflow.SampleFlowRules.ChipFollowUpDeferred or Services.Workflow.SampleFlowRules.CompletionDeferred or
-                Services.Workflow.SampleFlowRules.StandardPriceApproved or Services.Workflow.SampleRequestLabPauseRules.Rejected or Services.Workflow.SampleRequestLabPauseRules.Resumed or
+                Services.Workflow.SampleFlowRules.StandardPriceApproved or Services.Workflow.SampleFlowRules.DeliveryReady or Services.Workflow.SampleRequestLabPauseRules.Rejected or Services.Workflow.SampleRequestLabPauseRules.Resumed or
                 DeliveryOptions.RecordSampleBatchFeedbackCommandHandler.EventType;
 }

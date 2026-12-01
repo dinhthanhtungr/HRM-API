@@ -46,6 +46,12 @@ internal static class WorkflowMessageText
         var price = SampleRequestPriceFeedbackVisibility.IsPriceEvent(evt.EventType);
         var title = shared ? noteUpdated ? "Sale cập nhật nội dung phản hồi khách" : Outcome(parent?.EventType) ?? defaultTitle
             : price ? Outcome(evt.EventType) ?? defaultTitle : defaultTitle;
+        if (shared)
+        {
+            var parts = new[] { Outcome(parent?.EventType), evt.Note?.Trim(), noteUpdated ? null : next };
+            var body = string.Join(" · ", parts.Where(part => !string.IsNullOrWhiteSpace(part)));
+            return (title, body.Length > 0 ? body : title);
+        }
         var structured = price || shared || evt.EventType is SampleFlowRules.QuotationFinalized or
             SampleFlowRules.CompletedWithoutTrial or SampleFlowRules.ChipFinalized or SampleFlowRules.ChipReopened or SampleFlowRules.KgRequested or
             SampleFlowRules.ChipThenSampleRequested or SampleFlowRules.ChipRequested or SampleFlowRules.CompletionDeferred;
@@ -56,7 +62,7 @@ internal static class WorkflowMessageText
             lines.Add((price ? "Trao đổi giá: " : shared ? "Nội dung gửi Lab: " : "Ghi chú: ") + evt.Note.Trim());
         if (!string.IsNullOrWhiteSpace(formulaCode)) lines.Add("Công thức: " + formulaCode);
         if (price && !string.IsNullOrWhiteSpace(evt.PriceReference)) lines.Add("Báo giá: " + evt.PriceReference.Trim());
-        if (!price && !shared && !noteUpdated && evt.EventType != SampleFlowRules.QuotationFinalized &&
+        if (!price && !shared && !noteUpdated &&
             !string.IsNullOrWhiteSpace(next)) lines.Add("Tiếp theo: " + next);
         return (title, string.Join("\n", lines));
     }
