@@ -34,3 +34,5 @@ public sealed record DeliveryPromiseDateInput(
 public sealed record UpdateDeliveryPromisesRequest(
     [property: JsonRequired] string Revision,
     [property: JsonRequired] IReadOnlyList<DeliveryPromiseDateInput> Items);
+
+public sealed record UpdateDeliveryPromiseRequest([property: JsonRequired] DateOnly PromisedDate);

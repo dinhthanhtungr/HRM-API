@@ -145,6 +145,14 @@ GET workspace bổ sung `deliveryDates` chỉ để đọc/hiển thị thống 
 
 `Single/Split` đếm đợt active, không đếm số ngày khác nhau: hai đợt cùng ngày vẫn là Split. Items hiển thị sắp theo requestedDate rồi ID; field `items` gốc và revision giữ contract/thứ tự cũ. Với đợt có isStored=true, mỗi cặp requestedDate/promisedDate lấy đúng cùng hàng đã lưu, không lấy field summary legacy để thay thế một đợt chưa hẹn. Với phần tử isStored=false, dùng legacyRequestedDate/legacyPromisedDate theo fallback đã mô tả ở trên; isStored=false chỉ nói chưa có entity đợt, không nói đơn chưa lưu. requestedDate=null là thiếu ngày nguồn; promisedDate=null là chưa hẹn, không tự suy từ ngày yêu cầu hoặc ngày dự kiến sản xuất. Khối lượng giữ precision hiện hành, không làm tròn mới.
 
+### Cập nhật một đợt bằng ID
+
+`PATCH /api/v1/plm/delivery-schedules/{scheduleId}/promise` nhận `{"promisedDate":"2026-12-15"}`. Dùng ID đợt đã lưu của lịch Single hoặc Split. Ngày mới bắt buộc theo yyyy-MM-dd; thiếu ngày hoặc gửi null trả 400. Quyền sửa ngày hứa, phạm vi dòng đơn/công ty, đối chiếu phiếu giao và trạng thái đơn áp dụng như PATCH theo dòng đơn bên dưới.
+
+BE xác định dòng đơn từ ID, khóa dòng rồi đọc lịch mới nhất. Khi hai người sửa cùng đợt, lần lưu thành công sau cùng quyết định ngày hứa. Khi sửa hai đợt khác nhau, cả hai thay đổi được giữ. Cập nhật ngày tổng hợp, audit và thông báo dùng chung transaction. Gửi lại ngày đang lưu không tạo audit hay thông báo mới.
+
+HTTP 200 trả workspace của dòng đơn như GET theo dòng (ví dụ rút gọn: `{"success":true,"data":{"deliveryDates":{"mode":"Single","items":[{"scheduleId":"11111111-1111-4111-8111-111111111111","promisedDate":"2026-12-15","isStored":true}]}}}`). Lỗi nghiệp vụ trả HTTP 400. Các PATCH theo dòng đơn và mã MFG tiếp tục kiểm tra revision do client gửi.
+
 ### Chỉ ghi ngày hứa và gửi thông báo
 
 ```http
