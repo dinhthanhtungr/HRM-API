@@ -26,11 +26,13 @@ public sealed record OverdueCustomerFeedbackItem(
     Guid SampleRequestId, string RequestCode, Guid? TrialId, string Kind, DateTime SentAt, int DaysOverdue);
 
 internal sealed class GetOverdueCustomerFeedbackQueryHandler(
-    IPLMReadDbContext db, ICustomerVisibilityService visibility, IDateTimeProvider clock)
+    IPLMReadDbContext db, ICustomerVisibilityService visibility, IDateTimeProvider clock,
+    Microsoft.Extensions.Options.IOptions<SampleFeedbackFeatureOptions>? features = null)
     : IRequestHandler<GetOverdueCustomerFeedbackQuery, CustomerFeedbackBacklog>
 {
     public async Task<CustomerFeedbackBacklog> Handle(GetOverdueCustomerFeedbackQuery query, CancellationToken ct)
     {
+        if (features?.Value.Enabled != true) return new(0, []);
         var scope = await visibility.BuildScopeAsync(ct);
         var requests = visibility.ApplySampleRequestVisibility(db.SampleRequests.AsNoTracking(), db.Customers.AsNoTracking(), scope)
             .Where(x => x.CompanyId == scope.CompanyId && x.CustomerId == query.CustomerId);

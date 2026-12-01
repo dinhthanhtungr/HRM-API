@@ -13,6 +13,16 @@ Nơi tra cứu chung các cờ triển khai FE/BE: tên cấu hình, mặc đị
 
 ## Danh mục
 
+### `sample-feedback-follow-up` — khóa phát hành cảnh báo tồn đọng
+
+- Key BE: `SampleFeedbackFollowUp:Enabled` (biến môi trường tương ứng `SampleFeedbackFollowUp__Enabled`); mặc định **false**, không có ngoại lệ Developer. Không khai báo key cũng là false. Tạm thời cho tới khi chủ nghiệp vụ cho phép mở.
+- `false`: không đăng ký/khởi chạy `SampleFeedbackReminderWorker`; cả nhắc quá hạn và tự xét lại yêu cầu chờ Leader không quét DB/tạo sự kiện/job/notification. Handler gọi trực tiếp cũng dừng trước truy vấn. API overdue-feedback và feedback-review/approve trả 404. Tạo TP bỏ hoàn toàn bước đếm/chuyển sang chờ Leader vì tồn mẫu; giữ các validation, quyền và thông báo tạo yêu cầu vốn có.
+- FE đọc `GET /api/v1/plm/sample-requests/features/feedback-follow-up` (đã xác thực); chỉ mount cảnh báo, popup, danh sách/nút duyệt khi response `enabled=true`. Thiếu API/lỗi/mất quyền/missing config đều đóng; không có biến môi trường FE hay role bypass.
+- `true`: bật lại những nhánh trên, giữ nguyên company/customer/ownership/Leader permission. Không cấp thêm quyền. Cấu hình là snapshot theo tiến trình; sau mỗi lần đổi phải restart API và reload FE để thống nhất, không tự bật theo ngày/build/deploy.
+- Không đổi/xóa dữ liệu, sự kiện, thông báo đã phát hoặc TP đã lưu trạng thái chờ duyệt. Những hồ sơ chờ cũ giữ nguyên khi khóa, không tự giải phóng/chuyển trạng thái. Không khóa gửi chip/mẫu, nhập phản hồi/ghi chú, hoàn thành/hủy hoặc notification khác.
+- Nguồn: `SampleFeedbackFeatureOptions`, DI presentation, các handler overdue/reminder/review/create; FE `OverdueCustomerFeedback.tsx`. Không sửa các appsettings đang có thay đổi local; default false nằm trong options và guard đăng ký worker. Chưa khẳng định cấu hình hiệu lực server.
+- Khi gỡ cờ: cần quyết định rõ cách xử lý TP đã chờ Leader và đợt nhắc dữ liệu cũ trước khi mở rộng; gỡ đồng bộ guard FE/API/worker/handler và cập nhật mục này.
+
 ### Giới hạn điểm vào theo role: `sample-request-gallery-entry`
 
 FE SampleRequestsScreen chỉ hiện nút Danh sách/Thư viện ảnh và kích hoạt Gallery

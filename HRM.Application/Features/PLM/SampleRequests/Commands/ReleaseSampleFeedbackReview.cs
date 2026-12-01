@@ -23,12 +23,14 @@ public sealed record ReleaseEligibleSampleFeedbackReviews : IRequest<int>;
 
 internal sealed class SampleFeedbackReviewHandler(
     IPLMWriteDbContext db, ICurrentUser user, ICustomerVisibilityService visibility, IDateTimeProvider clock,
-    INotificationService notifications)
+    INotificationService notifications,
+    Microsoft.Extensions.Options.IOptions<SampleFeedbackFeatureOptions>? features = null)
     : IRequestHandler<ApproveSampleFeedbackReview, OperationResult<Guid>>,
       IRequestHandler<ReleaseEligibleSampleFeedbackReviews, int>
 {
     public async Task<OperationResult<Guid>> Handle(ApproveSampleFeedbackReview command, CancellationToken ct)
     {
+        if (features?.Value.Enabled != true) return OperationResult<Guid>.Fail("Sample feedback follow-up is disabled.");
         var reason = command.Reason?.Trim();
         if (!user.IsAuthenticated || !user.IsInRole(ApplicationRoles.Leader)
             || user.EmployeeId is not { } employee || user.CompanyId is not { } company
@@ -46,6 +48,7 @@ internal sealed class SampleFeedbackReviewHandler(
 
     public async Task<int> Handle(ReleaseEligibleSampleFeedbackReviews command, CancellationToken ct)
     {
+        if (features?.Value.Enabled != true) return 0;
         var waiting = await db.SampleRequests.AsNoTracking()
             .Where(x => x.IsActive && x.Status == SampleFeedbackReview.Waiting)
             .OrderBy(x => x.CreatedDate).ThenBy(x => x.SampleRequestId).ToListAsync(ct);

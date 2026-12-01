@@ -28,6 +28,7 @@ internal sealed class CreateSampleRequestCommandHandler
     private readonly IExternalIdService _externalIdService;
     private readonly ICurrentUser _currentUser;
     private readonly ISender _sender;
+    private readonly bool _feedbackFollowUpEnabled;
     private readonly SampleRequestRecipientResolver? _recipients;
     private readonly INotificationService? _notifications;
 
@@ -36,6 +37,7 @@ internal sealed class CreateSampleRequestCommandHandler
         IExternalIdService externalIdService,
         ICurrentUser currentUser,
         ISender sender,
+        Microsoft.Extensions.Options.IOptions<SampleFeedbackFeatureOptions>? features = null,
         SampleRequestRecipientResolver? recipients = null,
         INotificationService? notifications = null)
     {
@@ -43,6 +45,7 @@ internal sealed class CreateSampleRequestCommandHandler
         _externalIdService = externalIdService;
         _currentUser = currentUser;
         _sender = sender;
+        _feedbackFollowUpEnabled = features?.Value.Enabled == true;
         _recipients = recipients;
         _notifications = notifications;
     }
@@ -147,7 +150,7 @@ internal sealed class CreateSampleRequestCommandHandler
             currentCompanyId,
             cancellationToken);
         initialStatus = SampleRequestCustomerPriceRules.ResolveSubmittedStatus(initialStatus, request.InfoType);
-        var waitingForLeader = !string.Equals(request.RequestType, "private", StringComparison.OrdinalIgnoreCase)
+        var waitingForLeader = _feedbackFollowUpEnabled && !string.Equals(request.RequestType, "private", StringComparison.OrdinalIgnoreCase)
             && await SampleFeedbackReview.CountAsync(_dbContext, currentCompanyId, request.CustomerId, cancellationToken)
                 > CustomerFeedbackBacklog.MaximumWithoutReview;
 

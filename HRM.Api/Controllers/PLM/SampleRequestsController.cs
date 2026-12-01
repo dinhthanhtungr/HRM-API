@@ -101,9 +101,15 @@ public sealed class SampleRequestsController : ControllerBase
         _currentUser = currentUser;
     }
 
+    [HttpGet("features/feedback-follow-up")]
+    public IActionResult GetFeedbackFollowUpFeature([FromServices] Microsoft.Extensions.Options.IOptions<HRM.Application.Features.PLM.SampleRequests.Services.Workflow.SampleFeedbackFeatureOptions> features)
+        => Ok(new { enabled = features.Value.Enabled });
+
     [HttpGet("customers/{customerId:guid}/overdue-feedback")]
-    public async Task<IActionResult> GetOverdueCustomerFeedback(Guid customerId, CancellationToken cancellationToken)
+    public async Task<IActionResult> GetOverdueCustomerFeedback(Guid customerId, CancellationToken cancellationToken,
+        [FromServices] Microsoft.Extensions.Options.IOptions<HRM.Application.Features.PLM.SampleRequests.Services.Workflow.SampleFeedbackFeatureOptions> features)
     {
+        if (!features.Value.Enabled) return NotFound();
         return Ok(await _sender.Send(
             new HRM.Application.Features.PLM.SampleRequests.Queries.GetOverdueCustomerFeedbackQuery(customerId),
             cancellationToken));
@@ -111,8 +117,10 @@ public sealed class SampleRequestsController : ControllerBase
 
     [HttpPost("{sampleRequestId:guid}/feedback-review/approve")]
     public async Task<IActionResult> ApproveFeedbackReview(Guid sampleRequestId,
-        [FromBody] FeedbackReviewApprovalInput input, CancellationToken cancellationToken)
+        [FromBody] FeedbackReviewApprovalInput input, CancellationToken cancellationToken,
+        [FromServices] Microsoft.Extensions.Options.IOptions<HRM.Application.Features.PLM.SampleRequests.Services.Workflow.SampleFeedbackFeatureOptions> features)
     {
+        if (!features.Value.Enabled) return NotFound();
         var result = await _sender.Send(
             new HRM.Application.Features.PLM.SampleRequests.Commands.ApproveSampleFeedbackReview(sampleRequestId, input.Reason),
             cancellationToken);

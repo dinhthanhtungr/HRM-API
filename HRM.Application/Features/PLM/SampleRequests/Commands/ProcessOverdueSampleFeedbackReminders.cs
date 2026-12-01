@@ -16,13 +16,15 @@ namespace HRM.Application.Features.PLM.SampleRequests.Commands;
 public sealed record ProcessOverdueSampleFeedbackReminders : IRequest<int>;
 
 internal sealed class ProcessOverdueSampleFeedbackRemindersHandler(
-    IPLMWriteDbContext db, IDateTimeProvider clock, INotificationService notifications)
+    IPLMWriteDbContext db, IDateTimeProvider clock, INotificationService notifications,
+    Microsoft.Extensions.Options.IOptions<HRM.Application.Features.PLM.SampleRequests.Services.Workflow.SampleFeedbackFeatureOptions>? features = null)
     : IRequestHandler<ProcessOverdueSampleFeedbackReminders, int>
 {
     private const string ReminderEvent = "CustomerFeedbackOverdueReminderSent";
 
     public async Task<int> Handle(ProcessOverdueSampleFeedbackReminders command, CancellationToken ct)
     {
+        if (features?.Value.Enabled != true) return 0;
         var now = clock.Now;
         var backlog = await GetOverdueCustomerFeedbackQueryHandler.ReadAsync(db, db.SampleRequests.AsNoTracking(), now.Date, ct);
         var candidates = backlog.OverdueItems.Select(item => (Item: item, Id: MarkerId(item))).ToArray();

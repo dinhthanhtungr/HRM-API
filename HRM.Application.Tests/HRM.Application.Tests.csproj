@@ -27,6 +27,7 @@
     <Compile Include="..\HRM.Api\Diagnostics\DevelopmentFeatureTimingBehavior.cs" Link="Diagnostics\DevelopmentFeatureTimingBehavior.cs" />
     <Compile Include="..\HRM.Api\Diagnostics\IqcSuggestionRequestTimingMiddleware.cs" Link="Diagnostics\IqcSuggestionRequestTimingMiddleware.cs" />
     <Compile Include="..\HRM.Api\Backgrounds\CRM\Quotations\QuotationPricingApprovalAutoSendWorker.cs" Link="CRM\QuotationPricingApprovalAutoSendWorker.cs" />
+    <Compile Include="..\HRM.Api\Backgrounds\Notifications\SampleFeedbackReminderWorker.cs" Link="Notifications\SampleFeedbackReminderWorker.cs" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
     <PackageReference Include="xunit.runner.visualstudio" Version="3.0.0-pre.49">
