@@ -69,4 +69,11 @@ public sealed class TimelineController : ControllerBase
         }, cancellationToken);
         return Ok(result);
     }
+
+    [HttpGet("plm/sale-orders/{orderId:guid}/details/{detailId:guid}/production-progress")]
+    public async Task<IActionResult> GetProductionProgress(Guid orderId, Guid detailId, CancellationToken ct)
+    {
+        var result = await _sender.Send(new HRM.Application.Features.Timeline.Queries.GetSaleOrderProductionProgress.GetSaleOrderProductionProgressQuery(orderId, detailId), ct);
+        return result.Success ? Ok(result) : NotFound(result);
+    }
 }

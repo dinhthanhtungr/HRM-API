@@ -12,4 +12,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace HRM.Application.Features.PLM.Manufacturing.Commands.PrintManufacturingOrder;
 
-public sealed record PrintManufacturingOrderCommand(Guid OrderId) : IRequest<OperationResult<byte[]>>;
+public enum ProductionOrderPdfIntent { View, Download, Print }
+
+public sealed record PrintManufacturingOrderCommand(Guid OrderId, ProductionOrderPdfIntent Intent = ProductionOrderPdfIntent.View)
+    : IRequest<OperationResult<byte[]>>;

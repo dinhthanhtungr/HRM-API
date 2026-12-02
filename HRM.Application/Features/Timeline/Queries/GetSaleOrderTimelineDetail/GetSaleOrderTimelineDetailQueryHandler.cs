@@ -143,6 +143,11 @@ internal sealed class GetSaleOrderTimelineDetailQueryHandler
             .ToDictionary(x => x.Key, x => x.Select(lot => lot.LotNo).ToArray());
 
         var mfgIds = mfgLinks.Select(x => x.MfgProductionOrderId).Distinct().ToArray();
+        var canViewProductionProgress = HRM.Application.Features.Timeline.Services.ProductionProgressAccess.CanView(_currentUser);
+        var progressEvents = canViewProductionProgress ? await _dbContext.EventLogs.AsNoTracking()
+            .Where(x => x.IsActive && x.CompanyId == scope.CompanyId && mfgIds.Contains(x.SourceId))
+            .Select(x => new HRM.Application.Features.Timeline.Services.ProductionProgressStatus(x.SourceId, x.Status, x.CreatedDate))
+            .ToListAsync(cancellationToken) : [];
         var formulaCodes = await _dbContext.MfgProductionOrders
             .AsNoTracking()
             .Where(x => x.IsActive && x.CompanyId == scope.CompanyId && mfgIds.Contains(x.MfgProductionOrderId))
@@ -194,7 +199,7 @@ internal sealed class GetSaleOrderTimelineDetailQueryHandler
         var logs = await _dbContext.EventLogs
             .AsNoTracking()
             .Where(x =>
-                x.IsActive &&
+                x.IsActive && x.CompanyId == scope.CompanyId &&
                 mfgIds.Contains(x.SourceId) &&
                 (string.IsNullOrWhiteSpace(request.Status) || x.Status == request.Status.Trim()))
             .OrderBy(x => x.SourceId)
@@ -254,6 +259,9 @@ internal sealed class GetSaleOrderTimelineDetailQueryHandler
 
             return new SaleOrderTimelineDetailRowDto
             {
+                ProductionProgress = canViewProductionProgress ? HRM.Application.Features.Timeline.Services.ProductionProgressRules.Summarize(
+                    rowMfgs.DistinctBy(x => x.MfgProductionOrderId).Select(x => (x.MfgProductionOrderId, x.Status)).ToArray(),
+                    progressEvents.Where(x => rowMfgs.Any(mfg => mfg.MfgProductionOrderId == x.MfgId)).ToArray()) : null,
                 SaleOrderDetailStatus = detail.Status,
                 CurrentMfgStatus = rowMfgs.OrderByDescending(x => x.UpdatedDate)
                     .ThenByDescending(x => x.CreatedDate).ThenByDescending(x => x.MfgProductionOrderId)

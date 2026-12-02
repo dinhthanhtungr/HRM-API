@@ -98,9 +98,10 @@ public sealed class ManufacturingFormulasController : ControllerBase
 
     [HttpPost("production-orders/{orderId:guid}/pdf")]
     [Authorize(Policy = PlmPolicies.ViewFormulaMaterials)]
-    public async Task<IActionResult> PrintOrder(Guid orderId, CancellationToken ct)
+    public async Task<IActionResult> PrintOrder(Guid orderId, CancellationToken ct,
+        [FromQuery] ProductionOrderPdfIntent intent = ProductionOrderPdfIntent.View)
     {
-        var result = await _sender.Send(new PrintManufacturingOrderCommand(orderId), ct);
+        var result = await _sender.Send(new PrintManufacturingOrderCommand(orderId, intent), ct);
         return result.Success && result.Data is not null ? File(result.Data, "application/pdf", $"production-order-{orderId:N}.pdf") : BadRequest(result);
     }
 

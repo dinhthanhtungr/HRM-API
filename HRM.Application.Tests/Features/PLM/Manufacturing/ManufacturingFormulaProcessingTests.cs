@@ -163,6 +163,10 @@ public sealed class ManufacturingFormulaProcessingTests
         Assert.Empty(f.Base.Store.Added.OfType<HRM.Domain.Entities.WarehouseSchema.WarehouseTempStock>());
         Assert.Equal(Fixture.Now.AddDays(-1), f.Base.Order.CreatedDate);
         Assert.Equal(2, f.Base.Store.Saves);
+        Assert.Equal(formula.ManufacturingFormulaId, Assert.Single(f.Base.Store.FormulaAuditRegistrations));
+        Assert.Equal(2, f.Base.Store.FormulaAuditRootsAtSave.Count);
+        Assert.All(f.Base.Store.FormulaAuditRootsAtSave, roots => Assert.Contains(formula.ManufacturingFormulaId, roots));
+        Assert.Empty(f.Base.Store.ActiveFormulaAuditRoots);
     }
 
     [Theory]
@@ -184,6 +188,7 @@ public sealed class ManufacturingFormulaProcessingTests
                 ItemId = row.MaterialId!.Value, ItemType = ItemType.Material, Quantity = reason == "ratio" ? .5m : 1 }] }), default);
         Assert.False(result.Success);
         Assert.False(f.Base.Store.Transaction.Committed);
+        Assert.Empty(f.Base.Store.ActiveFormulaAuditRoots);
         if (reason == "save") Assert.True(f.Base.Store.Transaction.RolledBack);
         else Assert.Empty(f.Base.Store.Added);
     }
@@ -337,7 +342,7 @@ public sealed class ManufacturingFormulaProcessingTests
     }
 
     [Fact]
-    public async Task Inform_FullFormulaReservesAndDoesNotCreateSnapshot()
+    public async Task Inform_FullFormulaReservesAndRecordsBeforeEditWithActor()
     {
         var f = new Fixture();
         f.Base.User.Roles = [ApplicationRoles.Production.PLPUUser, ApplicationRoles.Lab.LabUser];
@@ -345,8 +350,27 @@ public sealed class ManufacturingFormulaProcessingTests
         var result = await f.Inform().Handle(new(f.Base.Order.MfgProductionOrderId, f.InformRequest(f.Formula.ManufacturingFormulaId,
             [new() { SourceItemId = row.ManufacturingFormulaMaterialId, ItemId = row.MaterialId!.Value, ItemType = row.itemType, Quantity = 1 }])), default);
         Assert.True(result.Success, result.Message);
-        Assert.Empty(f.Formula.ManufacturingFormulaVersions);
+        var version = Assert.Single(f.Formula.ManufacturingFormulaVersions);
+        Assert.Equal(f.Base.User.EmployeeId, version.ChangedBy);
+        Assert.Equal(f.Base.User.UserName, version.ChangedByAccountSnapshot);
         Assert.Single(f.Base.Store.Added.OfType<HRM.Domain.Entities.WarehouseSchema.WarehouseTempStock>());
+    }
+
+    [Fact]
+    public async Task Inform_RepeatedUnchangedSaveDoesNotCreateAnotherVersion()
+    {
+        var f = new Fixture();
+        f.Base.User.Roles = [ApplicationRoles.Production.PLPUUser, ApplicationRoles.Lab.LabUser];
+        var row = Assert.Single(f.Formula.ManufacturingFormulaMaterials);
+        var request = f.InformRequest(f.Formula.ManufacturingFormulaId,
+            [new() { SourceItemId = row.ManufacturingFormulaMaterialId, ItemId = row.MaterialId!.Value,
+                ItemType = row.itemType, Quantity = 1, LotNo = row.LotNo }]);
+        var first = await f.Inform().Handle(new(f.Base.Order.MfgProductionOrderId, request), default);
+        Assert.True(first.Success, first.Message);
+        var versions = f.Formula.ManufacturingFormulaVersions.Count;
+        var again = await f.Inform().Handle(new(f.Base.Order.MfgProductionOrderId, request), default);
+        Assert.True(again.Success, again.Message);
+        Assert.Equal(versions, f.Formula.ManufacturingFormulaVersions.Count);
     }
 
     [Fact]

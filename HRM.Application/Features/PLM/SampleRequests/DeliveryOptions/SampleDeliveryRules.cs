@@ -5,21 +5,28 @@ internal static class SampleDeliveryRules
 {
     // Candidate availability enables an explicit Lab choice, never a historical TP/VU link.
     internal static IQueryable<Guid> RequestsWithUnsentConfirmedFormula(IQueryable<SampleRequest> requests,
-        IQueryable<Formula> formulas, IQueryable<SampleRequestSampleTrial> trials)
+        IQueryable<Formula> formulas, IQueryable<SampleRequestSampleTrial> trials, IQueryable<SampleRequestWorkflowEvent> events)
         => requests.Where(r => r.IsActive && r.Product.IsActive && r.Product.CompanyId == r.CompanyId && formulas.Any(f => f.IsActive &&
-            f.CompanyId == r.CompanyId && f.ProductId == r.ProductId && (f.Status == "Approved" || f.Status == "Completed") &&
+            f.CompanyId == r.CompanyId && f.ProductId == r.ProductId && f.Status == "Approved" &&
             !trials.Any(t => t.IsActive && t.FormulaId == f.FormulaId && t.SampleRequest.CompanyId == r.CompanyId &&
-                t.DeliveredSampleQuantityKg > 0 && t.SentDate != null))).Select(r => r.SampleRequestId);
+                t.DeliveredSampleQuantityKg > 0 && t.SentDate != null) &&
+            !trials.Any(t => t.FormulaId == f.FormulaId && t.SampleRequest.CompanyId == r.CompanyId && t.SentDate != null &&
+                events.Any(e => e.CompanyId == r.CompanyId && e.SampleRequestId == r.SampleRequestId && e.RecordedAt > t.CreatedDate &&
+                    (e.EventType == Services.Workflow.SampleFlowRules.KgRequested ||
+                     e.EventType == Services.Workflow.SampleFlowRules.ChipRequested ||
+                     e.EventType == Services.Workflow.SampleFlowRules.ChipThenSampleRequested))))).Select(r => r.SampleRequestId);
 
     internal static IQueryable<Formula> SendableFormulas(IQueryable<Formula> formulas,
-        IQueryable<SampleRequestSampleTrial> trials, SampleRequest request, Guid? retryFormulaId)
+        IQueryable<SampleRequestSampleTrial> trials, SampleRequest request, Guid? retryFormulaId, DateTime? planAt = null)
         => formulas.Where(f => f.CompanyId == request.CompanyId && f.ProductId == request.ProductId && f.IsActive && f.Product.IsActive &&
-            (f.Status == "Approved" || f.Status == "Draft" || f.Status == "Completed" || f.Status == "SampleSent" && trials.Any(t => t.IsActive &&
+            (f.Status == "Approved" || f.Status == "Draft" || f.Status == "SampleSent" && trials.Any(t => t.IsActive &&
                 t.SampleRequestId == request.SampleRequestId && t.FormulaId == f.FormulaId &&
                 t.SentDate != null && t.DeliveredSampleQuantityKg == 0)) &&
             (!trials.Any(t => t.IsActive && t.FormulaId == f.FormulaId && t.SentDate != null &&
                 t.DeliveredSampleQuantityKg > 0 && t.SampleRequest.CompanyId == request.CompanyId) ||
-                f.Status == "Approved" && retryFormulaId != null && f.FormulaId == retryFormulaId));
+                f.Status == "Approved" && retryFormulaId != null && f.FormulaId == retryFormulaId) &&
+            !trials.Any(t => t.FormulaId == f.FormulaId && t.SampleRequest.CompanyId == request.CompanyId &&
+                t.SentDate != null && planAt != null && t.CreatedDate < planAt));
 
     internal static IQueryable<SampleRequestSampleTrial> Representatives(IQueryable<SampleRequestSampleTrial> latestTrials,
         IQueryable<SampleRequestSampleTrial> activeTrials, IQueryable<SampleRequestWorkflowEvent> events)

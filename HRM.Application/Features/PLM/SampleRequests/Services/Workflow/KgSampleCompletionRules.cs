@@ -10,7 +10,10 @@ internal static class KgSampleCompletionRules
         => latest is { IsActive: true, SentDate: not null, Status: SampleTrialStatus.Approved,
                 DeliveryKind: SampleDeliveryKind.TrialSample } &&
             formulaId.HasValue && latest.FormulaId == formulaId &&
-            (request != null && !RequiresPriceAcceptance(request, events) || SampleFlowStateReader.ActivePrice(events, formulaId));
+            (request != null ? HasRequiredPriceAcceptance(request, events) : SampleFlowStateReader.ActivePrice(events, formulaId));
+
+    internal static bool HasRequiredPriceAcceptance(SampleRequest request, IReadOnlyList<SampleRequestWorkflowEvent> events)
+        => !RequiresPriceAcceptance(request, events) || SampleFlowStateReader.ActivePrice(events, null);
 
     internal static bool RequiresPriceAcceptance(SampleRequest request, IReadOnlyList<SampleRequestWorkflowEvent> events)
         => Rules.SampleRequestCustomerPriceRules.IsQuotation(request.InfoType) || request.RealPriceQuoteDate.HasValue ||

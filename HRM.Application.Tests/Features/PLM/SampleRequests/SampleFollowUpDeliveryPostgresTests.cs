@@ -195,6 +195,12 @@ public sealed class SampleFollowUpDeliveryPostgresTests(IsolatedGroupStoragePost
             ["ProductId"] = productId, ["CompanyId"] = company, ["IsActive"] = true,
             ["Status"] = "Approved", ["CreatedDate"] = original, ["UpdatedDate"] = original });
         var repeatRequest = await db.SampleRequests.AsNoTracking().SingleAsync();
+        var oldFlow = await SampleFlowStateReader.ReadAsync(db, db, repeatRequest, true, false, default, formulaId);
+        Assert.DoesNotContain("Send", oldFlow.AllowedActions);
+        var repeatCandidates = await new GetSampleDeliveriesQueryHandler(db, actor, new CurrentUserPermissionService(actor), visibility)
+            .Handle(new GetSampleDeliveriesQuery(requestId, true), default);
+        Assert.DoesNotContain(repeatCandidates!.Candidates, c => c.FormulaId == formulaId || c.FormulaId == historicalFormulaId);
+        Assert.Contains(repeatCandidates.Candidates, c => c.FormulaId == nextFormulaId);
         var labFlow = await SampleFlowStateReader.ReadAsync(db, db, repeatRequest, true, false, default, nextFormulaId);
         Assert.Contains("Send", labFlow.AllowedActions);
         var nextBatch = await batchHandler.Handle(new SendSampleOptionsCommand { SampleRequestId = requestId,
@@ -212,6 +218,26 @@ public sealed class SampleFollowUpDeliveryPostgresTests(IsolatedGroupStoragePost
         Assert.Equal(1, await db.SampleRequests.CountAsync());
         Assert.Equal(productId, (await db.SampleRequests.AsNoTracking().SingleAsync()).ProductId);
         Assert.Equal(1, await ChipThenSampleRules.BlockingPending(db.SampleRequestSampleTrials).CountAsync());
+        // A new Sale request preserves the selected completed VU and its snapshots.
+        var finalizedRequest = await db.SampleRequests.SingleAsync();
+        var finalizedFormula = await db.Formulas.SingleAsync(f => f.FormulaId == nextFormulaId);
+        finalizedRequest.Status = "Completed";
+        finalizedRequest.FormulaId = nextFormulaId;
+        finalizedFormula.Status = "Completed";
+        finalizedFormula.IsSelect = true;
+        await db.SaveChangesAsync();
+        var preservedUpdatedAt = finalizedFormula.UpdatedDate;
+        var versionsBefore = await db.FormulaVersions.CountAsync();
+        var reopenedAgain = await followUp.Handle(new ApplySampleFlowActionCommand { SampleRequestId = requestId,
+            Action = "RequestSample", RequestedKg = 200, Note = "New cycle must preserve the completed VU",
+            ExpectedUpdatedDate = finalizedRequest.UpdatedDate, ExpectedFormulaUpdatedDate = finalizedFormula.UpdatedDate ?? finalizedFormula.CreatedDate }, default);
+        Assert.True(reopenedAgain.Success, reopenedAgain.Message);
+        db.ChangeTracker.Clear();
+        var preserved = await db.Formulas.AsNoTracking().SingleAsync(f => f.FormulaId == nextFormulaId);
+        Assert.Equal("Completed", preserved.Status);
+        Assert.True(preserved.IsSelect);
+        Assert.Equal(preservedUpdatedAt, preserved.UpdatedDate);
+        Assert.Equal(versionsBefore, await db.FormulaVersions.CountAsync());
     }
 
     private sealed class Clock : IDateTimeProvider { public DateTime Now => DateTime.Now; }

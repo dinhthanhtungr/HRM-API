@@ -36,7 +36,7 @@ public sealed class SampleFeedbackFeatureTests
         await worker.StartAsync(default);
         await worker.ExecuteTask!.WaitAsync(TimeSpan.FromSeconds(5));
         Assert.True(worker.ExecuteTask!.IsCompletedSuccessfully);
-        Assert.Equal(0, await new ProcessOverdueSampleFeedbackRemindersHandler(null!, null!, null!, features).Handle(new(), default));
+        Assert.Equal(0, await new ProcessOverdueSampleFeedbackRemindersHandler(null!, null!, null!, null!, features).Handle(new(), default));
         var reviews = new SampleFeedbackReviewHandler(null!, null!, null!, null!, null!, features);
         Assert.Equal(0, await reviews.Handle(new ReleaseEligibleSampleFeedbackReviews(), default));
         Assert.False((await reviews.Handle(new ApproveSampleFeedbackReview(Guid.NewGuid(), "approve"), default)).Success);

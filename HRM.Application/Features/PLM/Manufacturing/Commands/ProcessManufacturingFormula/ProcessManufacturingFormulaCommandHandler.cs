@@ -217,7 +217,7 @@ internal sealed class ProcessManufacturingFormulaCommandHandler(
 
             if (resolved?.Data is { } items)
             {
-                ManufacturingFormulaVersionWriter.SnapshotBeforeEdit(formula, now, request.Note);
+                ManufacturingFormulaVersionWriter.SnapshotBeforeEdit(formula, now, request.Note, employee, user.UserName);
                 ManufacturingFormulaItemWriter.Replace(formula, request.Items!, items, preserveLabUpsertBehavior: true);
             }
 

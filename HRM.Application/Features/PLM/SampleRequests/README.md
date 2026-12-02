@@ -1,5 +1,19 @@
 # Sample Requests — Yêu cầu phối mẫu
 
+Khi tạo hoặc cập nhật yêu cầu ở trạng thái New/InProgress, điều kiện mã số nhựa hoặc mô tả có ít nhất 4 ký tự sau khi bỏ khoảng trắng đầu cuối chỉ áp dụng cho người thao tác có role `SaleUser`.
+
+### Kết quả mẫu đạt và điều kiện giá khi hoàn thành
+
+TP thuộc luồng hiện hành (kể cả TP trước 01/11/2026 có `SampleRequestFollowUpStarted`) vẫn lưu phản hồi mẫu Đạt khi giá bắt buộc chưa được chấp nhận. Các đường phản hồi đơn/theo đợt không tự hoàn thành TP/VU trong trường hợp này; giữ mẫu Approved và chờ giá. Giá được kiểm tra bằng cùng `KgSampleCompletionRules.HasRequiredPriceAcceptance` như điều kiện hoàn thành, không lấy nhãn đã có giá chuẩn thay cho khách đồng ý giá. TP không có nghĩa vụ báo giá và legacy chưa kích hoạt giữ hành vi hiện có. Không thay quy tắc công nhận giá cũ trong thay đổi này.
+
+### Giá khách chấp nhận dùng chung trong TP
+
+Phản hồi giá Đạt được xét ở cấp TP, không bắt buộc cùng VU với mẫu khách chọn. Đổi VU hoặc yêu cầu gửi lại không tự xóa kết quả giá Đạt cũ. Quy tắc này áp dụng cả TP cũ đã kích hoạt chu kỳ mới; lịch sử vẫn giữ VU của từng sự kiện và mẫu Đạt vẫn phải đúng VU được chọn. Không bổ sung điều kiện hết hạn theo ngày duyệt giá BGĐ hay ngày hết hạn báo giá vào điều kiện hoàn thành Sample Request. Kết quả giá mới nhất quyết định: thu hồi, Không đạt hoặc Chưa phản hồi thay thế Đạt cũ thì chưa đủ điều kiện giá để hoàn thành. Đây không phải thay đổi thời hạn giá chuẩn hoặc hiệu lực báo giá của module khác; các caller tiếp tục lọc sự kiện theo company/TP và giữ quyền hiện hành.
+
+### Khóa phát hành cảnh báo tồn đọng phản hồi
+
+`SampleFeedbackFollowUp:Enabled` mặc định false cho mọi role, kể cả Developer. Xem [sổ cờ](../../../../docs/feature-flags.md#sample-feedback-follow-up--khóa-phát-hành-cảnh-báo-tồn-đọng). Tắt cờ không chạy worker nhắc/tự xét Leader, khóa API riêng và ẩn các điểm vào FE; tạo mới TP không đếm tồn mẫu hay chuyển chờ Leader. Không đổi gửi/nhập phản hồi, quyền hay lịch sử. TP đã lưu chờ Leader được giữ nguyên, không backfill. Đổi cấu hình cần restart API/reload FE; không tự deploy hoặc cập nhật DB.
+
 ## Báo cáo chung Sale / Lab
 
 `GET reports/admin-summary` giữ mặc định `audience=lab` và response Lab cũ.
@@ -39,6 +53,8 @@ Chỉ đọc dữ liệu, không thêm bảng/cột, không đổi luồng gửi
 chuyển người phụ trách dùng ManagerBy hiện tại, không tạo lịch sử phân công giả.
 
 ### Theo dõi mẫu chưa phản hồi theo đợt
+
+Ghi chú chưa phản hồi chấp nhận cả `SampleSent` và `WaitingCustomerFeedback` khi chưa có kết quả; không áp dụng cho PriceQuote/Approved/Failed và không chuyển đổi trạng thái chờ. Cùng kiểm tra quyền/đợt/token như trước, ngày liên hệ chỉ nằm trong sự kiện theo dõi, không thành ngày phản hồi khách.
 
 Option feedback hỗ trợ `unanswered: true` kèm note bắt buộc, `approved: false`; `replyDate` trong nhánh này là ngày liên hệ, lưu vào `SampleOptionFollowUpRecorded.OccurredAt`, không ghi `CustomerReplyDate`. Chỉ dùng cho mẫu đang gửi và chưa có kết quả, giữ cùng kiểm tra quyền Sale/company/ownership, token, đợt gửi mới nhất và điều kiện Lab chưa xử lý tiếp. Mỗi lần lưu thêm sự kiện riêng, retry cùng operation không ghi trùng. Không sửa kết quả, FormulaId, trạng thái TP/VU, không hoàn thành, không phát sự kiện phản hồi Đạt/Không đạt hay CRM outcome. API đọc trả `followUpAt/followUpNote` riêng; FE dùng nhãn Ngày liên hệ. Lịch sử cũ không chuyển đổi, không cần migration.
 
@@ -415,7 +431,7 @@ Membership và quyền giá bán được xét lại từ DB; Lab gửi yêu c�
 Notification trỏ conversation/message riêng; audience President đủ quyền, loại sender/muted.
 Giữ payload action TP/VU, company scope và rule nội bộ; không đổi trạng thái hoặc tin lịch sử.
 
-Nhánh hoàn thành để lên đơn: Lab chốt VU, rồi Sale hoàn thành hồ sơ; không cần gửi thêm. Khi đang chờ Lab hoặc VU đã chốt nhưng hồ sơ còn mở, Sale phụ trách/SaleAdmin trong scope được đổi sang chip, kg, tiếp tục theo dõi hoặc hủy. `WaitRequest` ghi sự kiện `RequestCompletionDeferred`, giữ hồ sơ mở và chuyển việc về Sale; các yêu cầu chip/kg mới thay thế việc chốt đang chờ. VU Completed chuyển Approved khi yêu cầu gửi tiếp, lưu snapshot và kiểm tra token VU/hồ sơ trong cùng transaction.
+Nhánh hoàn thành để lên đơn: Lab chốt VU, rồi Sale hoàn thành hồ sơ; không cần gửi thêm. Khi đang chờ Lab hoặc VU đã chốt nhưng hồ sơ còn mở, Sale phụ trách/SaleAdmin trong scope được đổi sang chip, kg, tiếp tục theo dõi hoặc hủy. `WaitRequest` ghi sự kiện `RequestCompletionDeferred`, giữ hồ sơ mở và chuyển việc về Sale; các yêu cầu chip/kg mới thay thế việc chốt đang chờ. Yêu cầu gửi tiếp không mở VU Completed về Approved; giữ nguyên VU đã chốt, Lab tạo/nhân bản và xác nhận VU khác để gửi. Kiểm tra token VU/hồ sơ trong cùng transaction vẫn áp dụng.
 
 Thông báo kỹ thuật xác nhận công thức có workflow event dùng chung topic vẫn ở Chung, không chứa nội dung giá người dùng nhập.
 
@@ -451,7 +467,7 @@ Các tên wire `ChipBeforeSample`/`RequestChipThenSample` được giữ tương
 `flow.planActions` là lựa chọn phụ của Sale phụ trách/SaleAdmin trong phạm vi được ghi, không thay `AllowedActions` hay người đang có việc. FE mở form và lấy lại quyền từ workflow trước khi gửi `RequestChip`, `RequestSample`, `RequestRequote` qua ApplyFlowAction. BE kiểm tra lại company, nhân viên active, visibility, chủ hồ sơ/phạm vi quản lý và token hồ sơ; các thao tác dùng VU cũng kiểm tra token VU.
 
 - Sale được chọn `RequestSample` khi lần gửi cũ chưa phản hồi, kể cả TP cũ. Kế hoạch gửi mẫu mới giữ cùng TP/sản phẩm/ColorCode và thông báo Lab; không sửa status, ngày gửi hoặc phản hồi của Trial cũ. Quyền, scope, token và chống trùng kế hoạch chưa gửi vẫn áp dụng. Yêu cầu chip/phương án kết hợp không thay đổi điều kiện chờ phản hồi.
-- Hồ sơ hoàn thành có VU chưa từng gửi kg: yêu cầu chip/kg mở lại cùng TP; VU Completed chuyển Approved theo cơ chế snapshot hiện có.
+- Hồ sơ hoàn thành: yêu cầu chip/kg mở lại cùng TP, giữ nguyên VU Completed, IsSelect và lịch sử. Danh sách gửi và cả hai API gửi không nhận VU Completed. VU từng gửi trước kế hoạch mới không được dùng lại cho yêu cầu đó, kể cả lần cũ Không đạt; Lab tạo/nhân bản và xác nhận VU khác cùng company/sản phẩm. Chip rồi kg trong cùng kế hoạch vẫn được dùng chung VU; cơ chế làm lại Không đạt khi không có yêu cầu gửi mới giữ nguyên. Giá Đạt vẫn thuộc TP theo mục giá ở trên. Không cập nhật hồi tố dữ liệu đã lưu.
 - VU đã từng gửi kg: giữ cùng TP/sản phẩm/ColorCode, ghi `TrialSampleRequested`/`ColorChipRequested` (hoặc phương án kết hợp) và outbox thông báo cho Lab; API trả ID TP hiện tại, không tạo TP mới. Hồ sơ Completed mở lại InProgress, VU đã gửi kg không bị mở sửa. Lab được chọn VU Approved khác cùng company/sản phẩm để gửi lần mới; không bắt khớp VU của lần gửi trước. Lần gửi mới tạo TrialNo tiếp theo (hoặc dùng draft chưa gửi của chính VU được chọn), giữ nguyên VU, ngày gửi, lượng và phản hồi của các Trial đã gửi. Khi có kế hoạch `RequestSample` mới, Trial đã gửi trước kế hoạch không chặn Lab gửi đợt mới; Trial chưa gửi hoặc Trial đã gửi thuộc đợt hiện tại vẫn chặn gửi trùng. Không tự hoàn thành TP hoặc tạo kết quả phản hồi cho lần cũ; vẫn cho ghi phản hồi theo từng Trial. Khóa token TP trong transaction để hai VU không gửi đồng thời. `deliveryNeedsNewRequest` giữ tương thích response nhưng luôn false. Các TP tiếp nối đã tạo trước đây không tự gộp/xóa.
 - Báo giá lại dùng `RequestFormulaRequote` hiện có, có lý do và tùy chọn khẩn. Tin yêu cầu giá có nguồn `Explicit` vào nhóm Giá theo quyền hiện có và xuất hiện trong `NeedsPricing`, kể cả đã có giá duyệt trước thời điểm yêu cầu. BGD duyệt phiên bản giá mới sẽ giải quyết mục chờ. Không đổi thành phần/trạng thái VU, không giao Lab làm lại công thức, không tự mở lại TP đã hoàn thành.
 
@@ -1053,7 +1069,7 @@ quyền, token và lịch sử vẫn áp dụng. Legacy giữ luồng riêng.
 ### TP cũ chưa liên kết VU nhưng đã có kế hoạch bổ sung
 
 Kế hoạch mới có thể chưa có TP.FormulaId, Trial hoặc sự kiện xác nhận lịch sử.
-Nếu tồn tại VU Approved/Completed active cùng Product/company, chưa từng gửi kg,
+Nếu tồn tại VU Approved active cùng Product/company, chưa từng gửi kg và chưa gửi trong kế hoạch cũ,
 workflow và query hàng đợi cho Lab mở bước gửi để chọn rõ VU đó. Chỉ kiểm tra có
 ứng viên, không tự gán FormulaId và không tạo sự kiện xác nhận hồi tố. Draft, VU
 khác Product/company và VU đã gửi kg không đủ điều kiện ứng viên. Lúc gửi, command

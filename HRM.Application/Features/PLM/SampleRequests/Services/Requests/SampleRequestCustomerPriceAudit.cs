@@ -74,7 +74,10 @@ internal static class SampleRequestCustomerPriceAudit
         if (items.Count == 0) return;
         var ids = items.Select(x => x.SampleRequestId).Distinct().ToArray();
         var source = db.SampleRequestWorkflowEvents.AsNoTracking().Where(x => x.CompanyId == company && ids.Contains(x.SampleRequestId));
-        var managed = (await source.Where(x => ManagedEventTypes.Contains(x.EventType))
+        var quotationIds = items.Where(x => SampleRequestCustomerPriceRules.IsQuotation(x.InfoType))
+            .Select(x => x.SampleRequestId).Distinct().ToArray();
+        var managed = (await source.Where(x => ManagedEventTypes.Contains(x.EventType) ||
+                (quotationIds.Contains(x.SampleRequestId) && x.EventType == Services.Workflow.SampleFollowUpRules.Started))
             .Select(x => x.SampleRequestId).Distinct().ToListAsync(ct)).ToHashSet();
         var events = await source.Where(x => EventReasons.Contains(x.EventType)).GroupBy(x => x.SampleRequestId)
             .Select(g => g.OrderByDescending(x => x.RecordedAt).ThenByDescending(x => x.Id).First()).ToListAsync(ct);

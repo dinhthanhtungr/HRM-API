@@ -15,6 +15,44 @@ namespace HRM.Application.Tests.Features.PLM.Manufacturing;
 public sealed class ManufacturingOrderPrintTests
 {
     [Theory]
+    [InlineData(null, "Lab instruction", "Lab lưu ý: Lab instruction")]
+    [InlineData("Manual QA", "Lab instruction", "Manual QA\n\nLab lưu ý: Lab instruction")]
+    [InlineData("Lab instruction", "Lab instruction", "Lab instruction")]
+    [InlineData("Manual QA\n\nLab lưu ý: Lab instruction", "Lab instruction", "Manual QA\n\nLab lưu ý: Lab instruction")]
+    [InlineData("Manual QA", null, "Manual QA")]
+    public async Task Pdf_IncludesCurrentVaNoteWithoutWritingItBackToQaInstructions(string? manual, string? lab, string expected)
+    {
+        var f = new Fixture();
+        f.Base.Order.LabNote = manual;
+        f.Base.Db.ManufacturingFormulas.Single().Note = lab;
+        var result = await f.Handler.Handle(new(f.Base.Order.MfgProductionOrderId), default);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(expected, f.Renderer.Document!.Header.LabNote?.Replace("\r\n", "\n"));
+        Assert.Equal(manual, f.Base.Order.LabNote);
+        Assert.Equal(lab, f.Base.Db.ManufacturingFormulas.Single().Note);
+    }
+
+    [Theory]
+    [InlineData(ProductionOrderPdfIntent.View)]
+    [InlineData(ProductionOrderPdfIntent.Download)]
+    [InlineData(ProductionOrderPdfIntent.Print)]
+    public async Task Pdf_RecordsServerActorIntentAndTimeAfterRendering(ProductionOrderPdfIntent intent)
+    {
+        var f = new Fixture();
+        var start = DateTime.UtcNow;
+        var result = await f.Handler.Handle(new(f.Base.Order.MfgProductionOrderId, intent), default);
+        Assert.True(result.Success, result.Message);
+        var log = Assert.Single(f.Base.Store.Added.OfType<MfgAuditLog>());
+        Assert.Equal(f.Base.User.EmployeeId, log.PerformedBy);
+        Assert.Equal(f.Base.Order.CompanyId, log.CompanyId);
+        Assert.Equal("PdfGenerated", log.Action);
+        Assert.InRange(log.PerformedAtUtc, start, DateTime.UtcNow);
+        Assert.Equal(intent.ToString(), log.Metadata!.RootElement.GetProperty("Intent").GetString());
+        Assert.False(log.Metadata.RootElement.GetProperty("ConfirmedPhysicalPrint").GetBoolean());
+        Assert.True(f.Base.Store.Transaction.Committed);
+    }
+
+    [Theory]
     [InlineData("allowed", true)]
     [InlineData("view", false)]
     [InlineData("materials", false)]
@@ -57,7 +95,7 @@ public sealed class ManufacturingOrderPrintTests
         Assert.Equal(100, f.Renderer.Document.Header.TotalProductionQuantity);
         Assert.Equal(1, f.Base.Store.Saves);
         Assert.True(f.Base.Store.Transaction.Committed);
-        Assert.Empty(f.Base.Store.Added);
+        Assert.IsType<MfgAuditLog>(Assert.Single(f.Base.Store.Added));
     }
 
     [Theory]
@@ -70,7 +108,7 @@ public sealed class ManufacturingOrderPrintTests
         f.Base.Store.Seed(nameof(f.Base.Db.WarehouseShelfStocks), f.Stock(2, "NEW", f.Base.Order.CompanyId));
         Assert.True((await f.Handler.Handle(new(f.Base.Order.MfgProductionOrderId), default)).Success);
         Assert.Equal(reason == "NA" ? "N/A" : "OLD", f.Row.LotNo);
-        Assert.Equal(0, f.Base.Store.Saves);
+        Assert.Equal(1, f.Base.Store.Saves); // PDF audit is persisted even when the lot is unchanged.
     }
 
     [Theory]
@@ -99,11 +137,15 @@ public sealed class ManufacturingOrderPrintTests
         QuestPDF.Drawing.FontManager.RegisterFont(font);
         var bytes = new ManufacturingOrderPdfRenderer().Render(new() { BatchNo = "MFG-TEST", CreatedDate = new(2026, 10, 10),
             CopiedFromCode = "VA-OLD", FormulaSelectList = "VA-HISTORY", Header = new() { FormulaExternalId = "VA-TEST",
-                TotalProductionQuantity = 100, NumOfBatches = 2, ColourCode = "C", Name = "Sản phẩm", LabNote = "Kiểm tra" },
+                TotalProductionQuantity = 100, NumOfBatches = 2, ColourCode = "C", Name = "Sản phẩm",
+                LabNote = "Kiểm tra QC trước đóng gói\n\nLab lưu ý: Gắn 3 lưới 100+100+100, kiểm tra màu sau khi chạy máy.",
+                PlpuNote = "Ghi chú PLPU riêng", Requirement = "Yêu cầu khách hàng riêng" },
             Materials = [new() { ExternalId = "M", MaterialName = "Nguyên liệu", Quantity = 1,
                 CategoryId = Guid.Parse("d5fdf825-cca1-445c-9cdb-0bae7bd0d75b"), LotNo = "L" }] });
         Assert.Equal("%PDF", System.Text.Encoding.ASCII.GetString(bytes, 0, 4));
         Assert.True(bytes.Length > 10000);
+        if (Environment.GetEnvironmentVariable("HRM_TEST_MFG_PDF_PATH") is { Length: > 0 } path)
+            File.WriteAllBytes(path, bytes);
     }
 
     private sealed class Fixture

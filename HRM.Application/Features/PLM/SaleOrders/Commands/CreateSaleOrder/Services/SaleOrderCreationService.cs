@@ -434,14 +434,18 @@ internal sealed class SaleOrderCreationService
         var unfinished = (await _dbContext.SampleRequestSampleTrials.AsNoTracking()
             .Where(x => x.IsActive && x.FormulaId.HasValue && detailFormulaIds.Contains(x.FormulaId.Value) &&
                 x.SentDate != null && x.SampleRequest.IsActive && x.SampleRequest.CompanyId == companyId &&
-                x.SampleRequest.CreatedDate >= SampleRequests.Services.Workflow.SampleFlowRules.StartsAt &&
+                (x.SampleRequest.CreatedDate >= SampleRequests.Services.Workflow.SampleFlowRules.StartsAt ||
+                    _dbContext.SampleRequestWorkflowEvents.Any(e => e.CompanyId == companyId &&
+                        e.SampleRequestId == x.SampleRequestId && e.EventType == SampleRequests.Services.Workflow.SampleFollowUpRules.Started)) &&
                 x.SampleRequest.Status != "Completed" && x.SampleRequest.Status != "Cancelled")
             .Select(x => x.FormulaId!.Value).Distinct().ToListAsync(cancellationToken)).ToHashSet();
         // Quotation finalization has no Trial: its persisted event links the VU until Sale completes the request.
         var quotationIds = await (from evt in _dbContext.SampleRequestWorkflowEvents.AsNoTracking()
                                   join request in _dbContext.SampleRequests.AsNoTracking() on evt.SampleRequestId equals request.SampleRequestId
                                   where evt.CompanyId == companyId && request.CompanyId == companyId && request.IsActive &&
-                                      request.CreatedDate >= SampleRequests.Services.Workflow.SampleFlowRules.StartsAt &&
+                                      (request.CreatedDate >= SampleRequests.Services.Workflow.SampleFlowRules.StartsAt ||
+                                        _dbContext.SampleRequestWorkflowEvents.Any(e => e.CompanyId == companyId &&
+                                            e.SampleRequestId == request.SampleRequestId && e.EventType == SampleRequests.Services.Workflow.SampleFollowUpRules.Started)) &&
                                       request.Status != "Completed" && request.Status != "Cancelled" &&
                                       evt.EventType == SampleRequests.Services.Workflow.SampleFlowRules.QuotationFinalized &&
                                       evt.FormulaId.HasValue && detailFormulaIds.Contains(evt.FormulaId.Value)

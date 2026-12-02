@@ -715,8 +715,10 @@ internal sealed class GetSampleRequestSampleTrialsQueryHandler
             SampleRequestDailyWorkRules.Apply(item, request.DailyWorkDate ?? DateOnly.FromDateTime(DateTime.Today),
                 workflowPriceSources.TryGetValue(item.ProductId, out var source) && SampleRequestPriceConfirmationBasis.HasApprovedPriceSource(source),
                 canUpdateLabProgress, false, canUpdateCustomerFeedback, _currentUser.EmployeeId, !request.WorkAudience.HasValue);
-            item.CanConfirmCustomerPrice &= item.LabFormulaConfirmedAt.HasValue && item.RealPriceQuoteDate.HasValue &&
+            var readyForPrice = item.CanConfirmCustomerPrice && item.LabFormulaConfirmedAt.HasValue &&
                 workflowPriceSources.TryGetValue(item.ProductId, out var acceptedSource) && SampleRequestPriceConfirmationBasis.HasApprovedPriceSource(acceptedSource);
+            item.CanConfirmWithQuotationDate = readyForPrice && !item.RealPriceQuoteDate.HasValue;
+            item.CanConfirmCustomerPrice = readyForPrice && item.RealPriceQuoteDate.HasValue;
         }
 
         timings.Mark("workflow-prices");

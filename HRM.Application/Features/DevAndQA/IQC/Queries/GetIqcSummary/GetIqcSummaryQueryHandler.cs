@@ -26,7 +26,11 @@ internal sealed class GetIqcSummaryQueryHandler(IIqcDbContext context, ICurrentU
         if (error is not null) 
             return OperationResult<IqcPagedResult<GetSummaryQCInput>>.Fail(error);
         
-        if (isIms) query.Filter.IncludeLabTests = false;
+        if (isIms)
+        {
+            query.Filter.IncludeLabTests = false;
+            query.Filter.Source = IqcSummarySource.Warehouse;
+        }
 
         var reader = new IqcReader(context, companyId);
         

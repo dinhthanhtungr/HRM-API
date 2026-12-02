@@ -12,6 +12,75 @@ namespace HRM.Application.Tests.Features.DevAndQA.IQC;
 
 public sealed class IqcReceiptDateTests
 {
+    [Fact]
+    public async Task ImsCannotRequestLabSourceEvenWithIncludeLabTestsFlag()
+    {
+        var (db, _) = IqcTestStore.CreateStore();
+        var user = new IqcWorkflowTests.User
+        {
+            Roles = [HRM.Application.Commons.Authorization.ApplicationRoles.InternalSystems.IMSUser]
+        };
+        var handler = new HRM.Application.Features.DevAndQA.IQC.Queries.GetIqcSummary.GetIqcSummaryQueryHandler(
+            db, user, new HRM.Application.Commons.Authorization.CurrentUserPermissionService(user));
+        var filter = new QCInputQuery { IncludeLabTests = true, Source = IqcSummarySource.LabTest };
+        await handler.Handle(new(filter), default);
+        Assert.False(filter.IncludeLabTests);
+        Assert.Equal(IqcSummarySource.Warehouse, filter.Source);
+    }
+
+    [Theory]
+    [InlineData(null, 5)]
+    [InlineData(IqcSummarySource.Warehouse, 3)]
+    [InlineData(IqcSummarySource.LabTest, 2)]
+    public async Task SourceFiltersBeforeCountAndPagingAndMatchesSuggestionRows(IqcSummarySource? source, int expected)
+    {
+        var reader = Fixture(withTests: true);
+        var query = new QCInputQuery { IncludeLabTests = true, Source = source, PageSize = 1 };
+        var first = await reader.GetPagedSummaryAsync(query, default);
+        Assert.Equal(expected, first.TotalCount);
+        Assert.Single(first.Items);
+        if (source == IqcSummarySource.LabTest) Assert.Equal("LabTest", first.Items[0].Source);
+        if (source == IqcSummarySource.Warehouse) Assert.True(first.Items[0].VoucherDetailId > 0);
+        query.PageNumber = 2;
+        var second = await reader.GetPagedSummaryAsync(query, default);
+        Assert.Equal(expected, second.TotalCount);
+        Assert.Single(second.Items);
+        Assert.NotEqual(first.Items[0].ExternalId + first.Items[0].VoucherDetailId,
+            second.Items[0].ExternalId + second.Items[0].VoucherDetailId);
+        query.SuggestionKeyword = "MAT";
+        var suggestions = reader.BuildSmartRows(query).ToList();
+        Assert.Equal(expected, suggestions.Count);
+        if (source == IqcSummarySource.LabTest) Assert.All(suggestions, row => Assert.NotNull(row.LabTestId));
+        if (source == IqcSummarySource.Warehouse) Assert.All(suggestions, row => Assert.Null(row.LabTestId));
+    }
+
+    [Fact]
+    public async Task ExplicitLabSourceWorksWithoutLegacyFlagAndKeepsDateAndWarehouseFilterSemantics()
+    {
+        var reader = Fixture(withTests: true);
+        var query = new QCInputQuery { Source = IqcSummarySource.LabTest,
+            FromDate = new(2026, 10, 27), ToDate = new(2026, 10, 27, 23, 59, 59) };
+        Assert.Equal("NVL_TEST_00002", Assert.Single((await reader.GetPagedSummaryAsync(query, default)).Items).ExternalId);
+        query.HasQC = false;
+        Assert.Empty((await reader.GetPagedSummaryAsync(query, default)).Items);
+        Assert.NotNull(IqcRules.Validate(new() { Source = (IqcSummarySource)99 }));
+    }
+
+    [Theory]
+    [InlineData(IqcSummarySource.Warehouse)]
+    [InlineData(IqcSummarySource.LabTest)]
+    public void SourceQueriesTranslateWithoutLoadingTheOtherSource(IqcSummarySource source)
+    {
+        using var db = new HRM.Infrastructure.DatabaseContext.ApplicationDbs.ApplicationDbContext(
+            new DbContextOptionsBuilder<HRM.Infrastructure.DatabaseContext.ApplicationDbs.ApplicationDbContext>().UseNpgsql().Options);
+        var reader = new IqcReader(db, Guid.NewGuid());
+        var query = new QCInputQuery { IncludeLabTests = true, Source = source, SuggestionKeyword = "MAT" };
+        var sql = reader.BuildSmartRows(query).ToQueryString();
+        Assert.DoesNotContain("UNION ALL", sql);
+        if (source == IqcSummarySource.LabTest) Assert.DoesNotContain("WarehouseVoucherDetail", sql);
+        else Assert.DoesNotContain("\"LabTest\"", sql);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

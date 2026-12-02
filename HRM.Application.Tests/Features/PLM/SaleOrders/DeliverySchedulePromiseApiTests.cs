@@ -7,6 +7,67 @@ namespace HRM.Application.Tests.Features.PLM.SaleOrders;
 public sealed partial class DeliveryScheduleServiceTests
 {
     [Theory]
+    [InlineData("valid")]
+    [InlineData("duplicate")]
+    [InlineData("missing")]
+    public async Task BatchByScheduleIdSavesAllSelectedDatesOrRejectsRequest(string scenario)
+    {
+        var f = new Fixture(true);
+        var day = new DateOnly(2026, 12, 15);
+        var a = f.A.MerchandiseOrderDeliveryScheduleId;
+        var b = scenario switch { "duplicate" => a, "missing" => Guid.NewGuid(), _ => f.B.MerchandiseOrderDeliveryScheduleId };
+        var result = await f.Service.UpdateSchedulePromisesAsync([new(a, day), new(b, day.AddDays(1))], default);
+        if (scenario == "valid")
+        {
+            Assert.True(result.Success, result.Message);
+            Assert.True(f.Store.Transaction.Committed);
+            Assert.Equal(day.ToDateTime(TimeOnly.MinValue), f.A.PromisedDate);
+            Assert.Equal(day.AddDays(1).ToDateTime(TimeOnly.MinValue), f.B.PromisedDate);
+            Assert.Equal(2, f.Notifications!.Published.Count);
+        }
+        else
+        {
+            Assert.False(result.Success);
+            Assert.Equal(0, f.Store.Saves);
+            Assert.False(f.Store.Transaction.Committed);
+            Assert.Empty(f.Notifications!.Published);
+        }
+    }
+
+    [Fact]
+    public async Task PatchByScheduleIdKeepsLatestPromiseAndPreservesOtherEdits()
+    {
+        var f = new Fixture(true);
+        var first = new DateOnly(2026, 12, 10);
+        var last = first.AddDays(2);
+        var a = f.A.MerchandiseOrderDeliveryScheduleId;
+        var b = f.B.MerchandiseOrderDeliveryScheduleId;
+        Assert.True((await f.Service.UpdatePromiseAsync(a, first, default)).Success);
+        Assert.True((await f.Service.UpdatePromiseAsync(b, first, default)).Success);
+        Assert.True((await f.Service.UpdatePromiseAsync(a, last, default)).Success);
+        Assert.True((await f.Service.UpdatePromiseAsync(a, last, default)).Success);
+        Assert.Equal(last.ToDateTime(TimeOnly.MinValue), f.A.PromisedDate);
+        Assert.Equal(first.ToDateTime(TimeOnly.MinValue), f.B.PromisedDate);
+        Assert.Equal(3, f.Notifications!.Published.Count);
+    }
+
+    [Theory]
+    [InlineData("company")]
+    [InlineData("inactive")]
+    [InlineData("permission")]
+    public async Task PatchByScheduleIdRejectsInaccessibleSchedule(string scenario)
+    {
+        var f = new Fixture(true);
+        if (scenario == "company") f.Order.CompanyId = Guid.NewGuid();
+        if (scenario == "inactive") f.A.IsActive = false;
+        if (scenario == "permission") f.User.Roles = ["SaleUser"];
+        var result = await f.Service.UpdatePromiseAsync(f.A.MerchandiseOrderDeliveryScheduleId, new DateOnly(2026, 12, 10), default);
+        Assert.False(result.Success);
+        Assert.Equal(0, f.Store.Saves);
+        Assert.Empty(f.Notifications!.Published);
+    }
+
+    [Theory]
     [InlineData(0, DeliveryDateMode.Single)]
     [InlineData(1, DeliveryDateMode.Single)]
     [InlineData(2, DeliveryDateMode.Split)]

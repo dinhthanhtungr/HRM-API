@@ -30,6 +30,22 @@ namespace HRM.Application.Tests.Features.PLM.Manufacturing;
 public sealed class ManufacturingFormulaCreationTests
 {
     [Theory]
+    [InlineData(null, null, null)]
+    [InlineData("Saved instruction", null, "Saved instruction")]
+    [InlineData("Saved instruction", "Manual instruction", "Manual instruction")]
+    [InlineData("Saved instruction", "", "")]
+    public async Task CreateFormula_DoesNotCopySourceNoteIntoQaInstructions(string? saved, string? input, string? expected)
+    {
+        var f = new Fixture(ManufacturingFormulaOrigin.Production);
+        f.Order.LabNote = saved;
+        f.Db.ManufacturingFormulas.Single().Note = "Lab formula instruction";
+        var result = await f.Handler.Handle(new(f.Order.MfgProductionOrderId, f.Request(labNote: input)), default);
+        Assert.True(result.Success, result.Message);
+        Assert.Equal(expected, f.Order.LabNote);
+        Assert.Equal("Lab formula instruction", Assert.Single(f.Store.Added.OfType<ManufacturingFormula>()).Note);
+    }
+
+    [Theory]
     [InlineData("valid")]
     [InlineData("foreign-shelf")]
     [InlineData("inactive-shelf")]
@@ -297,9 +313,9 @@ public sealed class ManufacturingFormulaCreationTests
             Handler = new(Db, User, new CurrentUserPermissionService(User), new Clock(), new Codes(), new Timeline(),
                 new ManufacturingFormulaInputResolver(Db, prices, new Clock(), new CurrentUserPermissionService(User)), new ManufacturingWorkflowNotifier(notifications), PromisedDeliveryTestFactory.Create(Db, User).Notifier, new ProductionOrderReservationService(Db), DeliveryService);
         }
-        public CreateProductionOrderFormulaRequest Request(Guid? sourceId = null, IReadOnlyList<ManufacturingFormulaInputItem>? items = null)
+        public CreateProductionOrderFormulaRequest Request(Guid? sourceId = null, IReadOnlyList<ManufacturingFormulaInputItem>? items = null, string? labNote = null)
             => new() { SourceFormulaId = sourceId ?? SourceId, Origin = Origin, TotalQuantity = 100, NumOfBatches = 2,
-                StepOfProduct = Enum.GetValues<StepOfProduct>()[0], ExpectedDate = null, ManufacturingDate = null, Items = items };
+                StepOfProduct = Enum.GetValues<StepOfProduct>()[0], ExpectedDate = null, ManufacturingDate = null, Items = items, LabNote = labNote };
     }
     public class NotificationStub : DispatchProxy
     {

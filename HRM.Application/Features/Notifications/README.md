@@ -1,8 +1,14 @@
 # Notification
 
+## Khóa nhắc phản hồi mẫu
+
+`SampleFeedbackFollowUp:Enabled` mặc định false (kể cả Dev). Khi tắt, không đăng ký `SampleFeedbackReminderWorker` và handler nhắc quá hạn dừng trước truy vấn/publish, nên không phát `SampleRequestUpdated` dạng nhắc phản hồi, không sinh marker/outbox mới từ luồng này. Tự xét lại chờ Leader trong cùng worker cũng dừng. Notification nghiệp vụ khác và inbox đã phát không đổi. Xem `docs/feature-flags.md` mục `sample-feedback-follow-up`; đổi cờ cần restart API, không tự thay cấu hình server hay xóa dữ liệu.
+
 ## Thay đổi ngày hứa từng đợt giao
 
-`PATCH /api/v1/plm/production-orders/delivery-schedules/promises` resolve mã MFG và dùng writer lịch MFG hiện có cho nhiều dòng trong một transaction. Topic/người nhận/payload không đổi; chỉ ngày thực sự đổi mới tạo tin, lỗi bất kỳ dòng hoặc read-back/publish thì rollback cả audit/inbox/outbox. Endpoint mới không sửa hoặc gửi thay luồng một ngày. Xem [contract PATCH](../PLM/SaleOrders/DeliverySchedules/README.md#patch-ngày-hứa-theo-mã-mfg).
+API notify-promised-delivery khi gặp Split ghi đè ngày hứa tất cả đợt và hai trường legacy đúng ngày request; không dùng ngày đại diện. Dùng nguyên publisher cũ, so ngày MFG trước/sau; không đổi thì không phát. Nhánh Single vẫn chỉ thông báo. Editor/API theo ID dòng/đợt giữ publisher, người nhận và điều kiện hiện hành. Contract: [lịch giao](../PLM/SaleOrders/DeliverySchedules/README.md#tương-thích-ngày-hứa-chung-mfg).
+
+PATCH /api/v1/plm/production-orders/delivery-schedules/promises resolve mã MFG và lưu các đợt trong một transaction, không ghi ngược ngày sớm nhất lên MFG. PATCH dùng nguyên PromisedDeliveryNotifier của API notify cũ (Sale/leader nhóm, topic/title/message/link/payload cũ). So ngày hiệu lực từng đợt; bỏ null/không đổi, gộp cặp ngày cũ/mới trùng để không gửi cùng tin nhiều lần. Không dùng thêm DeliverySchedulePromiseNotifier. Không có audience hoặc lỗi lưu/read-back/publish thì rollback. Endpoint này tiếp tục chỉ nhận Split. Xem [contract PATCH](../PLM/SaleOrders/DeliverySchedules/README.md#patch-ngày-hứa-theo-mã-mfg).
 
 `DeliverySchedulePromiseNotifier` tái sử dụng topic 55 cho lịch nhiều đợt. Mỗi đợt đổi ngày gửi một tin cho Sale phụ trách đơn (`ManagerById`, nhân viên hoạt động cùng công ty); chính sách Developer quan sát của NotificationService vẫn áp dụng. Payload lưu ngày cũ/mới, ID đợt, khối lượng, ngày yêu cầu và tham chiếu đơn; không chia sẻ giá. Gán, đổi hoặc xóa ngày hứa đều được biểu diễn; ngày không đổi hoặc chỉ đổi khối lượng không phát tin.
 

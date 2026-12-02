@@ -19,15 +19,17 @@ internal static class SampleRequestNotificationAudienceRules
     internal static SampleRequestNotificationAudience For(TopicNotifications topic, string? workflowEventType = null)
         => workflowEventType is SampleFlowRules.QuotationFinalized or SampleFlowRules.ChipFinalized
             ? SampleRequestNotificationAudience.CustomerSales
-            : topic == TopicNotifications.SampleRequestMessageCreated && workflowEventType == SampleRequestLabPauseRules.Rejected
+            : topic == TopicNotifications.SampleRequestMessageCreated && workflowEventType is (SampleRequestLabPauseRules.Rejected or Rules.SampleRequestWorkflowEvents.LabDeclined)
             ? SampleRequestNotificationAudience.CustomerSales | SampleRequestNotificationAudience.LabTeam | SampleRequestNotificationAudience.LabAdmins
             : topic == TopicNotifications.SampleRequestMessageCreated && workflowEventType is SampleRequestLabPauseRules.Resumed or SampleFlowRules.LabFinalizationRequested or SampleFlowRules.ChipFinalizationRequested or
             SampleFlowRules.ChipThenSampleRequested or SampleFlowRules.ChipRequested or SampleFlowRules.KgRequested or SampleFlowRules.CompletionDeferred
             ? SampleRequestNotificationAudience.LabTeam | SampleRequestNotificationAudience.LabAdmins
             : topic switch
     {
+        TopicNotifications.SampleRequestLabResponseDue => SampleRequestNotificationAudience.LabTeam | SampleRequestNotificationAudience.LabAdmins,
         TopicNotifications.SampleRequestMessageCreated => SampleRequestNotificationAudience.LabTeam,
         TopicNotifications.SampleRequestFormulaCompleted or
+        TopicNotifications.SampleRequestSaleFeedbackDue or
         TopicNotifications.SampleRequestUpdated or
         TopicNotifications.SampleRequestSampleSent or
         TopicNotifications.SampleRequestFormulaUpdateRequested or

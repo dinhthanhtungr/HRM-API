@@ -2,6 +2,10 @@
 
 ## Bảng công việc ngày và báo cáo kỳ
 
+Khi TP chỉ thiếu ngày đã báo giá, API trả `canConfirmWithQuotationDate` cho Sale đủ quyền. Dialog cho chọn đồng ý giá khi có ngày hợp lệ để gửi cùng phản hồi. API xác nhận giá riêng vẫn yêu cầu ngày đã lưu.
+
+TP báo giá đã ghi nhận `SampleRequestFollowUpStarted` được theo dõi phản hồi giá cả khi đang ở `SampleSent`. Sale có thể lưu ngày báo giá và kết quả trong cùng thao tác. Lựa chọn đồng ý giá dùng quyền `canConfirmCustomerPrice` của TP. Việc ghi phản hồi giá tự nó không xác nhận mẫu đạt.
+
 Tên màn hình là **Theo dõi mẫu của Lab/Sale** và **Báo cáo mẫu tổng hợp**. Báo cáo tổng hợp
 mở cho mọi nhân viên đã đăng nhập có company/employee hợp lệ; giữ read scope, masking
 giá/kỹ thuật và mọi quyền mutation độc lập. Xem [contract theo role](ROLE_WORK_REPORTS.md).

@@ -5,6 +5,7 @@ using HRM.Application.Commons.Authorization;
 using HRM.Application.Commons.Models;
 using HRM.Application.Features.PLM.Manufacturing.Dtos;
 using HRM.Application.Features.PLM.Manufacturing.Services.Access;
+using HRM.Application.Features.PLM.Manufacturing.Services.Formulas;
 using HRM.Application.Features.PLM.Shared.Authorization;
 using HRM.Domain.Enums.Formulas;
 using HRM.Domain.Enums.WareHouses;
@@ -35,7 +36,7 @@ internal sealed class PrintManufacturingOrderCommandHandler(
             return Fail("Không có quyền lưu lot khi in lệnh.");
         }
 
-        if (request.OrderId == Guid.Empty)
+        if (request.OrderId == Guid.Empty || !Enum.IsDefined(request.Intent))
         {
             return Fail("Lệnh sản xuất không hợp lệ.");
         }
@@ -113,13 +114,11 @@ internal sealed class PrintManufacturingOrderCommandHandler(
                 .Select(x => new { Entity = x, Code = !string.IsNullOrWhiteSpace(x.MaterialExternalIdSnapshot) ? x.MaterialExternalIdSnapshot : (x.itemType == ItemType.Material || x.itemType == ItemType.MaterialFailure) && x.Material != null
                 && x.Material.CompanyId == company ? x.Material.ExternalId : null })
                 .ToListAsync(ct);
-            var changed = false;
             foreach (var row in savedRows.Where(x => string.IsNullOrWhiteSpace(x.Entity.LotNo) && !string.IsNullOrWhiteSpace(x.Code)))
             {
                 if (lotMap.TryGetValue(row.Code!.Trim(), out var lot))
                 {
                     row.Entity.LotNo = lot;
-                    changed = true;
                 }
             }
 
@@ -196,7 +195,7 @@ internal sealed class PrintManufacturingOrderCommandHandler(
 
                     PONo = sale?.PONo,
 
-                    LabNote = order.LabNote,
+                    LabNote = ManufacturingNoteRules.MergeLab(order.LabNote, formula.Note),
 
                     Requirement = order.Requirement,
 
@@ -211,10 +210,20 @@ internal sealed class PrintManufacturingOrderCommandHandler(
                 return Fail("Không thể tạo PDF lệnh sản xuất.");
             }
 
-            if (changed)
+            db.MfgAuditLogs.Add(new HRM.Domain.Entities.ManufacturingSchema.MfgAuditLog
             {
-                await db.SaveChangesAsync(ct);
-            }
+                CompanyId = company, MfgProductionOrderId = order.MfgProductionOrderId,
+                ManufacturingFormulaId = formulaId, RecordId = order.MfgProductionOrderId,
+                Action = "PdfGenerated", EntityType = "ManufacturingOrderPdf",
+                PerformedBy = user.EmployeeId, ActorAccountSnapshot = user.UserName,
+                PerformedAtUtc = DateTime.UtcNow, CorrelationId = tx.TransactionId,
+                Metadata = System.Text.Json.JsonSerializer.SerializeToDocument(new
+                {
+                    Intent = request.Intent.ToString(), ByteLength = bytes.Length,
+                    Va = formula?.ExternalId, ConfirmedPhysicalPrint = false
+                })
+            });
+            await db.SaveChangesAsync(ct);
 
             await tx.CommitAsync(ct);
             return OperationResult<byte[]>.Ok(bytes);

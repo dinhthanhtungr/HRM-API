@@ -58,7 +58,7 @@ internal static class SampleRequestSampleTrialApprovalRules
         DateTime now,
         string customerReplyStatus,
         string? customerReplyNote = null,
-        DateTime? customerReplyDate = null, bool currentWorkflow = false)
+        DateTime? customerReplyDate = null, bool currentWorkflow = false, bool completeRequest = true)
     {
         var formulaId = trial.FormulaId!.Value;
 
@@ -75,6 +75,8 @@ internal static class SampleRequestSampleTrialApprovalRules
             SampleFlowRules.ApplyChipReply(sampleRequest, trial, SampleTrialStatus.Approved, employeeId, now);
             return;
         }
+
+        if (!completeRequest) return;
 
         foreach (var formula in productFormulas)
         {

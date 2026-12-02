@@ -74,7 +74,10 @@ internal sealed class SendSampleOptionsCommandHandler(IPLMWriteDbContext db, ICR
             .OrderByDescending(t => t.TrialNo).FirstOrDefaultAsync(ct);
         var retryFormulaId = latestTrial is { Status: SampleTrialStatus.Failed, DeliveredSampleQuantityKg: > 0, SentDate: not null }
             ? latestTrial.FormulaId : null;
-        var eligibleIds = await SampleDeliveryRules.SendableFormulas(db.Formulas.AsNoTracking(), db.SampleRequestSampleTrials, parent, retryFormulaId)
+        var planEvents = await db.SampleRequestWorkflowEvents.AsNoTracking().Where(e => e.CompanyId == company &&
+            e.SampleRequestId == parent.SampleRequestId).OrderByDescending(e => e.RecordedAt).ThenByDescending(e => e.Id).ToListAsync(ct);
+        var eligibleIds = await SampleDeliveryRules.SendableFormulas(db.Formulas.AsNoTracking(), db.SampleRequestSampleTrials, parent, retryFormulaId,
+                ChipThenSampleRules.LatestPlan(planEvents)?.RecordedAt)
             .Where(f => ids.Contains(f.FormulaId)).Select(f => f.FormulaId).ToArrayAsync(ct);
         foreach (var option in command.Options.OrderBy(o => o.FormulaId))
         {
@@ -94,8 +97,6 @@ internal sealed class SendSampleOptionsCommandHandler(IPLMWriteDbContext db, ICR
             if (formulaLocked != 1) return Fail("Formula changed. Reload before sending.");
         }
         var now = clock.Now;
-        var planEvents = await db.SampleRequestWorkflowEvents.AsNoTracking().Where(e => e.CompanyId == company &&
-            e.SampleRequestId == parent.SampleRequestId).OrderByDescending(e => e.RecordedAt).ThenByDescending(e => e.Id).ToListAsync(ct);
         var previousTrials = await db.SampleRequestSampleTrials.AsNoTracking().Where(t => t.SampleRequestId == parent.SampleRequestId && t.IsActive).ToListAsync(ct);
         var includeChip = ChipThenSampleRules.NeedsChipRecord(parent, null, planEvents, previousTrials);
         var nextNo = (await db.SampleRequestSampleTrials.Where(t => t.SampleRequestId == parent.SampleRequestId)

@@ -79,11 +79,7 @@ internal sealed class ApplySampleFlowActionCommandHandler(IPLMWriteDbContext db,
             x.CompanyId == company && x.ProductId == request.ProductId && x.IsActive, ct) : null;
         var changeCompletion = (request.Status == "Completed" || state.Stage is "FinalizeChipFormula" or "FinalizeQuotationFormula" or "AwaitingSaleDecision" or "QuotationAccepted" or "RequestFollowUp") &&
             command.Action is "RequestChip" or "RequestSample" or ChipThenSampleRules.Action or "WaitRequest";
-        var resumeFinalizedFormula = changeCompletion && formula?.Status == "Completed" &&
-            command.Action is "RequestChip" or "RequestSample" or ChipThenSampleRules.Action &&
-            !await db.SampleRequestSampleTrials.AsNoTracking().AnyAsync(x => x.IsActive && x.FormulaId == formula.FormulaId &&
-                x.SampleRequest.CompanyId == company && x.DeliveredSampleQuantityKg > 0 && x.SentDate != null, ct);
-        if (changeCompletion || resumeFinalizedFormula || command.Action is "FinalizeChip" or "FinalizeQuotation" or "Complete" or "ReopenChip" or "RequestChipFinalization")
+        if (changeCompletion || command.Action is "FinalizeChip" or "FinalizeQuotation" or "Complete" or "ReopenChip" or "RequestChipFinalization")
         {
             if (formula is null && !SampleFollowUpRules.IsDeliveryPlan(command.Action)) return Fail("Formula is required.");
             if (formula is not null && (formula.UpdatedDate ?? formula.CreatedDate) != command.ExpectedFormulaUpdatedDate)
@@ -146,7 +142,7 @@ internal sealed class ApplySampleFlowActionCommandHandler(IPLMWriteDbContext db,
                 command.Action, command.RequestedKg, command.RequestedSets))
                 return Fail("The pending delivery plan and quantities are unchanged.");
         }
-        if (formula is not null && (changeCompletion || resumeFinalizedFormula || command.Action is "RequestRequote" or "FinalizeChip" or "FinalizeQuotation" or "Complete" or "ReopenChip"))
+        if (formula is not null && (changeCompletion || command.Action is "RequestRequote" or "FinalizeChip" or "FinalizeQuotation" or "Complete" or "ReopenChip"))
         {
             var formulaLocked = await db.Formulas.Where(x => x.FormulaId == formula.FormulaId && x.CompanyId == company &&
                 x.UpdatedDate == formula.UpdatedDate).ExecuteUpdateAsync(set => set.SetProperty(x => x.UpdatedDate, x => x.UpdatedDate), ct);
@@ -241,13 +237,6 @@ internal sealed class ApplySampleFlowActionCommandHandler(IPLMWriteDbContext db,
             request.InfoType = $"Thẻ màu ({command.RequestedSets})";
             request.SampleQuantity = command.Action == ChipThenSampleRules.Action ? command.RequestedKg : 0;
         }
-        // Reuse the completed VU for delivery; keep its finalized version in history.
-        if (resumeFinalizedFormula)
-        {
-            formula!.Status = FormulaStatus.Approved.ToString();
-            formula.UpdatedBy = employee;
-            formula.UpdatedDate = now;
-        }
         if (command.Action == "ReopenChip")
         {
             formula!.Status = FormulaStatus.Rework.ToString();
@@ -320,7 +309,7 @@ internal sealed class ApplySampleFlowActionCommandHandler(IPLMWriteDbContext db,
                 now, evt.Id, oldRequestSnapshot, eventType, ct);
         try
         {
-            if (resumeFinalizedFormula || command.Action is "FinalizeChip" or "FinalizeQuotation" or "Complete" or "ReopenChip")
+            if (command.Action is "FinalizeChip" or "FinalizeQuotation" or "Complete" or "ReopenChip")
                 await versions.SaveSnapshotAsync(formula!, employee, now, eventType, true, ct);
             else await db.SaveChangesAsync(ct);
             if (command.Action == "RequestRequote")

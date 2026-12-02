@@ -47,7 +47,7 @@ public sealed class ManufacturingNoteInheritanceTests
         }, ManufacturingInformationAction.RequestFormula) { SourceFormulaId = foreign ? Guid.NewGuid() : f.SourceId }, default);
         Assert.Equal(!foreign, result.Success);
         if (foreign) { Assert.Empty(f.Store.Added); Assert.Null(f.Order.LabNote); return; }
-        Assert.Equal("QA old", f.Order.LabNote);
+        Assert.Null(f.Order.LabNote);
         Assert.Equal("PLPU old", f.Order.PlpuNote);
         Assert.Equal("QC old", f.Order.QcCheck);
         Assert.Equal("FormulaRequested", f.Order.Status);

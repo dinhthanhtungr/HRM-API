@@ -9,7 +9,8 @@ public sealed partial class DeliveryScheduleService
 {
     // Không mở/commit transaction riêng: toàn bộ thay đổi thuộc writer MFG.
     public async Task<OperationResult> SaveManufacturingPromisesAsync(Guid mfgId,
-        IReadOnlyList<ManufacturingDeliveryPromisePatch> patches, Guid transactionId, CancellationToken ct)
+        IReadOnlyList<ManufacturingDeliveryPromisePatch> patches, Guid transactionId, CancellationToken ct,
+        bool publishNotifications = true)
     {
         if (db.DeliveryScheduleTransactionId != transactionId || !ValidUser() || !UiEnabled
             || !permissions.HasPermission(ApplicationPermissions.PLM.EditPromisedDeliverySchedule))
@@ -17,6 +18,8 @@ public sealed partial class DeliveryScheduleService
         if (patches.Count is < 1 or > 100 || patches.Any(x => x is null)
             || patches.Select(x => x.DetailId).Distinct().Count() != patches.Count)
             return OperationResult.Fail("Danh sách ngày hứa không hợp lệ.");
+        var baseline = await ReadManufacturingPromiseBaselineAsync(mfgId, ct);
+        if (baseline is null) return OperationResult.Fail("Không có quyền xem các dòng liên kết MFG.");
         foreach (var patch in patches.OrderBy(x => x.DetailId))
         {
             if (patch.OrderId == Guid.Empty || patch.DetailId == Guid.Empty || string.IsNullOrWhiteSpace(patch.Revision) || patch.Revision.Length != 64
@@ -37,10 +40,13 @@ public sealed partial class DeliveryScheduleService
                 return OperationResult.Fail("Đợt giao không còn hợp lệ; không tự chuyển đổi luồng một ngày.");
             var dates = patch.Dates.ToDictionary(x => x.ScheduleId, x => x.PromisedDate);
             var items = current.Items.Select(row => new DeliveryScheduleInput(row.Id, row.Quantity, row.RequestedDate,
-                dates.TryGetValue(row.Id, out var date) ? date : row.PromisedDate, row.RequestNote, row.PromiseNote)).ToArray();
-            var result = await SaveInTransactionAsync(patch.OrderId, patch.DetailId, new(patch.Revision, items, []), ct);
+                dates.TryGetValue(row.Id, out var date) ? date : row.PromisedDate ?? current.LegacyPromisedDate,
+                row.RequestNote, row.PromiseNote)).ToArray();
+            var result = await SaveInTransactionAsync(patch.OrderId, patch.DetailId, new(patch.Revision, items, []), ct,
+                deferPromiseNotifications: true);
             if (!result.Success) return result;
         }
-        return OperationResult.Ok();
+        await db.SaveChangesAsync(ct);
+        return await NotifyManufacturingPromiseChangesAsync(baseline, ct, publishNotifications);
     }
 }

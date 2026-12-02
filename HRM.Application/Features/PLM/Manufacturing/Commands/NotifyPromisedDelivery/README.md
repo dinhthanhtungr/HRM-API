@@ -1,5 +1,13 @@
 # Thông báo ngày hứa giao MFG
 
+## Nhánh tương thích lịch nhiều đợt
+
+Endpoint/payload không đổi. BE nhận diện Split từ dữ liệu khi StorageReady=true. Có Split thì cần thêm plm.sale-orders.delivery-schedule.promise.edit, lịch BE bật và scope ghi từng dòng. Ngày request ghi đè mọi PromisedDate của các đợt active liên kết hợp lệ, kể cả ngày riêng; đặt MerchandiseOrderDetails.ExpectedDeliveryDate và MfgProductionOrders.ExpectedDate đúng ngày request, không tính ngày sớm nhất. Không đổi lượng/ngày yêu cầu, không tạo schedule cho dòng legacy. Khóa MFG/các dòng; mọi ghi + notification/inbox/outbox cùng transaction, lỗi rollback. Dùng nguyên publisher cũ: so ExpectedDate MFG trước khi ghi với ngày request, mới null/không đổi không phát; cùng Sale/leader, nội dung/link/payload. Trả ID notification hoặc Guid.Empty khi không đổi như API cũ.
+
+Không có Split thì giữ nhánh chỉ-thông-báo bên dưới, không lưu ngày. Nếu MFG có cả Single và Split, ngày chung áp dụng các dòng active liên kết đủ quyền; các schedule đã có đều được ghi cùng ngày, dòng chưa có lịch chỉ cập nhật trường legacy, không bị chuyển mô hình. Xem [quy tắc tương thích](../../../SaleOrders/DeliverySchedules/README.md#tương-thích-ngày-hứa-chung-mfg).
+
+Ứng dụng ngoài nên gọi API với ngày muốn lưu thay vì tự ghi DB cho Split. Nếu ghi trực tiếp ExpectedDate trước khi gọi, BE thấy ngày MFG không đổi nên publisher cũ không phát tin; các đợt và ngày dòng đơn vẫn bị ghi đè đúng ngày request. Không gọi API này sau editor/PATCH đã phát thông báo.
+
 `POST /api/v1/plm/production-orders/notify-promised-delivery`
 
 Yêu cầu đăng nhập, CompanyId/EmployeeId hợp lệ và capability `plm.production-order.manage`.
@@ -23,7 +31,7 @@ active trong nhóm sale `CMR`/`CMR.*`, qua ISaleGroupRecipientResolver. Gộp tr
 employee; không gửi cho toàn bộ role Leader, không tự thêm CreatedBy của ĐHG.
 Người gửi nhận nếu thuộc tập này; policy chung vẫn tự thêm Developer active.
 
-Không cập nhật ExpectedDate, RequiredDate, lịch sản xuất hay ĐHG; không tạo message
+Nhánh một ngày không cập nhật ExpectedDate, RequiredDate, lịch sản xuất hay ĐHG; không tạo message
 InternalMail. PublishAsync lưu notification, recipient audit, inbox/unread và outbox
 SignalR/Web Push theo cấu hình hiện có.
 

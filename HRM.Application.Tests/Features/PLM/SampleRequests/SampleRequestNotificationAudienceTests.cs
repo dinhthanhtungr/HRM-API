@@ -30,6 +30,7 @@ public sealed class SampleRequestNotificationAudienceTests
     [InlineData(TopicNotifications.SampleRequestSampleSent)]
     [InlineData(TopicNotifications.SampleRequestFormulaUpdateRequested)]
     [InlineData(TopicNotifications.SampleRequestReferencePriceAvailable)]
+    [InlineData(TopicNotifications.SampleRequestSaleFeedbackDue)]
     public void SalesActionsNotifyCustomerSales(TopicNotifications topic)
         => Assert.Equal(SampleRequestNotificationAudience.CustomerSales, SampleRequestNotificationAudienceRules.For(topic));
 
@@ -38,6 +39,7 @@ public sealed class SampleRequestNotificationAudienceTests
     [InlineData(TopicNotifications.SampleRequestFormulaUpdateRejected)]
     [InlineData(TopicNotifications.SampleRequestFormulaUpdateCancelled)]
     [InlineData(TopicNotifications.SampleRequestCancelled)]
+    [InlineData(TopicNotifications.SampleRequestLabResponseDue)]
     public void LabActionsNotifyLabTeamAndAdmins(TopicNotifications topic)
         => Assert.Equal(SampleRequestNotificationAudience.LabTeam | SampleRequestNotificationAudience.LabAdmins,
             SampleRequestNotificationAudienceRules.For(topic));

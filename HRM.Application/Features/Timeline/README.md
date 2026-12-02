@@ -1,5 +1,45 @@
 # Timeline / EventLog
 
+## Công đoạn Cân – Trộn – Chạy máy – Báo cáo
+
+Chỉ Developer được xem summary công đoạn và API production-progress, qua
+ProductionProgressAccess và ApplicationRoleSets.Timeline.ProductionProgressViewers.
+Các role khác nhận ProductionProgress=null trong timeline detail, không query
+nhóm EventLog dành riêng cho summary và bị từ chối ở API chi tiết trước khi đọc DB.
+Developer vẫn phải qua company/employee/ownership của timeline như cũ. Không đổi
+trạng thái, dữ liệu công đoạn, mốc timeline thường hoặc quyền ghi; không thêm schema
+hoặc seed quyền. Đây là hạn chế role trên quyền đọc timeline hiện hành.
+
+Projection header dùng member-init để EF dịch tiếp OrderBy(CreatedAt)/ThenBy(report ID)/Take(101) ở SQL, không dùng constructor record trước các phép này. Test translation bao phủ đúng cả chuỗi query runtime, không chỉ riêng phép cast hoặc Take.
+
+Trong DB hiện hành, `shiftreports.endofshiftreportforall.machineid` là text, còn operator là uuid. Query header ép `machineid::text` trước khi Npgsql materialize vì model legacy đang khai báo Guid; DTO machineId là chuỗi mã máy (nullable), không phải cam kết UUID. Không parse mã máy thành Guid, không đổi entity/mapping dùng chung hay schema trong bản sửa này. Test SQL PostgreSQL bảo vệ phép cast và scope join Operator; kiểm tra đọc EF thực tế chạy ở chế độ read-only.
+
+Timeline detail trả thêm `productionProgress` theo dòng đơn: `{ mfgCount, stages: [{key,state}], hasWarning }`. Các key luôn theo thứ tự `weighing`, `mixing`, `running`, `reporting`. Tóm tắt dùng MFG active liên kết và EventLog active cùng company, batch theo trang; không truy vấn báo cáo ca khi tải danh sách và không phụ thuộc bộ lọc status của collection sự kiện. Consumer cũ không có field này tiếp tục hiển thị timeline cũ.
+
+Nguồn mốc: Weighting/Weighted, Mixing/Mixed, Started hoặc Running/Finished, Reported. `Current` chỉ khi status hiện tại của MFG thuộc công đoạn đang làm; `Complete` có bằng chứng kết thúc riêng; `Recorded` chỉ có sự kiện bắt đầu cũ; `NotRecorded` chưa đủ bằng chứng. Trạng thái Done/Stocked không tự hoàn tất mọi công đoạn. Một công đoạn được bắt đầu lại không giữ màu hoàn tất từ lần cũ. QCFail/Canceled/Cancelled/Getback hiện cảnh báo riêng. Không tính phần trăm sản lượng hoặc thời gian từ số mốc.
+
+Khi nhiều MFG cùng dòng: công đoạn chỉ Complete khi tất cả MFG đều có bằng chứng Complete; có MFG Current thì Current, một phần có dữ liệu thì Partial, còn lại NotRecorded. Không dùng MFG cập nhật gần nhất đại diện cho tất cả. Luồng mốc chính và nhập kho/giao hàng hiện hành giữ nguyên.
+
+`GET /api/v1/timeline/plm/sale-orders/{orderId}/details/{detailId}/production-progress` dùng policy đăng nhập hiện có, current company/employee và BuildReadScope/ApplyMerchandiseOrderVisibility như timeline. Sai scope hoặc không có detail active trả 404 với OperationResult thất bại; không trả tên người hay báo cáo trước kiểm tra quyền. Dữ liệu chỉ gồm tiến độ và báo cáo tối giản; không trả giá, NVL, công thức chi tiết hay ghi chú nội bộ.
+
+```json
+{ "success": true, "data": {
+  "orderId": "<id đơn>", "detailId": "<id dòng>", "reportsLimited": false,
+  "orders": [{ "id": "<id MFG>", "code": "MFG-demo", "status": "Running", "hasWarning": false,
+    "stages": [{"key":"weighing","state":"Complete"},{"key":"mixing","state":"Recorded"},
+      {"key":"running","state":"Current"},{"key":"reporting","state":"NotRecorded"}],
+    "reports": [{ "id": 1, "scope": "Formula", "formulaCode": "VA-demo", "reportedAt": "2026-12-01T09:00:00",
+      "operatorId": "<employee id>", "operatorName": "Người vận hành minh họa", "machineId": "<machine id>", "shiftId": 1, "quantityKg": 125 }]
+  }]
+} }
+```
+
+Báo cáo chỉ đọc khi người dùng mở chi tiết. VA phải có PSV ValidFrom đã ghi nhận, cùng company, thuộc MFG được phép xem. Report header/detail không có company nên bắt buộc join Employee của **header.Operator** cùng company. Lượng chỉ cộng detail có cùng report ID và đúng mã VA của header, ưu tiên WeightStockedKg rồi NetWeight; không có dữ liệu khối lượng thì null (0 là lượng thực ghi 0). Không lấy CreatedBy/UpdatedBy/EventLog.EmployeeID làm người sản xuất. Không có báo cáo hợp lệ thì reports=[], không suy người thực hiện từ người cập nhật.
+
+`scope=Formula` luôn biểu thị báo cáo **theo VA**, có thể được thấy ở nhiều MFG dùng cùng VA; không cộng thành tổng sản lượng riêng của MFG hoặc % hoàn thành đơn. Operator là người vận hành trong báo cáo đó, không phải xác nhận người đang thao tác hiện tại. AssignTask không có liên kết MFG/VA, SchedualMfg không có operator, WeighEvent không có người thao tác; endpoint không ghép bằng máy/thời gian để đoán. Tên thiếu hiển thị chưa xác định. Chỉ trả 5 báo cáo mới nhất mỗi MFG từ tối đa 100 header mới nhất của tập VA; reportsLimited=true nếu đã cắt bớt. Thời gian là thời điểm báo cáo nguồn, không phải lúc đổi status.
+
+Không thay schema, quyền ghi, trạng thái hoặc thông báo. Test store xác minh scope/operator và mapping; chưa thay thế kiểm thử PostgreSQL hay đối chiếu báo cáo thật.
+
 ## Lượng giao hàng
 
 Sale Order timeline và kế hoạch giao hàng dùng chung bộ lọc phiếu còn hiệu lực: dòng active,

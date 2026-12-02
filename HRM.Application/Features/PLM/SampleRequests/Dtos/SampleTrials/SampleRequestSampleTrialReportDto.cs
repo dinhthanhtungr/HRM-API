@@ -76,6 +76,7 @@ public sealed class SampleRequestSampleTrialReportDto
     public string? CustomerPriceReference { get; set; }
     public string? CustomerPriceConfirmationNote { get; set; }
     public bool CanConfirmCustomerPrice { get; set; }
+    public bool CanConfirmWithQuotationDate { get; set; }
     public bool CanRevokeCustomerPrice { get; set; }
     public bool CanReceiveLabStandard { get; set; }
     public IReadOnlyList<string> PendingActionCodes { get; set; } = [];

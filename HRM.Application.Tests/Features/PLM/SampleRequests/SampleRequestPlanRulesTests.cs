@@ -7,6 +7,20 @@ namespace HRM.Application.Tests.Features.PLM.SampleRequests;
 
 public sealed class SampleRequestPlanRulesTests
 {
+    [Fact]
+    public void NewPlanRejectsOldDeliveryFormulaButKeepsChipToSampleWithinTheSamePlan()
+    {
+        var formula = Guid.NewGuid();
+        var planAt = new DateTime(2026, 12, 1, 9, 0, 0);
+        var plan = new SampleRequestWorkflowEvent { EventType = SampleFlowRules.ChipThenSampleRequested, RecordedAt = planAt };
+        var trial = new SampleRequestSampleTrial { FormulaId = formula, SentDate = planAt.AddMinutes(1), CreatedDate = planAt.AddMinutes(1) };
+        Assert.False(SampleRequestPlanRules.WasFormulaSentBeforePlan(formula, [plan], [trial]));
+        trial.CreatedDate = planAt.AddDays(-1);
+        Assert.True(SampleRequestPlanRules.WasFormulaSentBeforePlan(formula, [plan], [trial]));
+        Assert.False(SampleRequestPlanRules.WasFormulaSentBeforePlan(Guid.NewGuid(), [plan], [trial]));
+        Assert.False(SampleRequestPlanRules.WasFormulaSentBeforePlan(formula, [], [trial]));
+    }
+
     [Theory]
     [InlineData("RequestChip", "ColorChipRequested", 0, 0, true)]
     [InlineData("RequestSample", "TrialSampleRequested", 10, 10, true)]

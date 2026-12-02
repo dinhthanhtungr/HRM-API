@@ -25,7 +25,7 @@ internal static class SampleWorkDecisionQuery
     internal static IQueryable<QueryFacts> ReadFacts(
         IQueryable<SampleRequestSampleTrialReportRow> rows, IPLMDbContext db, ICRMReadDbContext crm, string currency)
     {
-        var candidateRequests = DeliveryOptions.SampleDeliveryRules.RequestsWithUnsentConfirmedFormula(db.SampleRequests, db.Formulas, db.SampleRequestSampleTrials);
+        var candidateRequests = DeliveryOptions.SampleDeliveryRules.RequestsWithUnsentConfirmedFormula(db.SampleRequests, db.Formulas, db.SampleRequestSampleTrials, db.SampleRequestWorkflowEvents);
         var bases = rows.Select(row => new
         {
             Row = row,

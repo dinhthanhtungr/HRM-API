@@ -22,6 +22,8 @@ namespace HRM.Infrastructure.DatabaseContext.Configurations.ManufacturingSchema
             entity.Property(x => x.EffectiveFrom).HasColumnName("effectiveFrom");
             entity.Property(x => x.EffectiveTo).HasColumnName("effectiveTo");
             entity.Property(x => x.Note).HasColumnName("note");
+            entity.Property(x => x.ChangedBy).HasColumnName("changed_by");
+            entity.Property(x => x.ChangedByAccountSnapshot).HasColumnName("changed_by_account_snapshot").HasMaxLength(256);
 
             entity.HasIndex(x => new { x.ManufacturingFormulaId, x.VersionNo })
                   .IsUnique().HasDatabaseName("ux_mf_versions_formula_versionno");

@@ -182,6 +182,15 @@ internal sealed class UpdateFormulaStatusCommandHandler
             var latestDelivery = await _dbContext.SampleRequestSampleTrials.AsNoTracking()
                 .Where(x => x.IsActive && x.SampleRequestId == flowRequest.SampleRequestId)
                 .OrderByDescending(x => x.TrialNo).FirstOrDefaultAsync(cancellationToken);
+            var deliveryEvents = await _dbContext.SampleRequestWorkflowEvents.AsNoTracking().Where(e =>
+                e.CompanyId == companyId && e.SampleRequestId == flowRequest.SampleRequestId)
+                .OrderByDescending(e => e.RecordedAt).ThenByDescending(e => e.Id).ToListAsync(cancellationToken);
+            var retryFormulaId = FormulaSampleSentRules.CanRetryFailedKg(latestDelivery, flowRequest.SampleRequestId, formula.FormulaId)
+                ? formula.FormulaId : (Guid?)null;
+            if (!await HRM.Application.Features.PLM.SampleRequests.DeliveryOptions.SampleDeliveryRules.SendableFormulas(
+                _dbContext.Formulas.AsNoTracking(), _dbContext.SampleRequestSampleTrials, flowRequest, retryFormulaId,
+                ChipThenSampleRules.LatestPlan(deliveryEvents)?.RecordedAt).AnyAsync(f => f.FormulaId == formula.FormulaId, cancellationToken))
+                return OperationResult<FormulaWriteResultDto>.Fail("Create or copy and confirm a new formula for this delivery request. Previous deliveries and completed formulas are preserved.");
             if (latestDelivery is not null && latestDelivery.FormulaId != formula.FormulaId && formula.Status != FormulaStatus.Approved.ToString())
                 return OperationResult<FormulaWriteResultDto>.Fail("Select a confirmed formula for the new delivery.");
             if (!FormulaSampleSentRules.CanRetryFailedKg(latestDelivery, flowRequest.SampleRequestId, formula.FormulaId) &&

@@ -55,7 +55,8 @@ internal sealed class GetSampleDeliveriesQueryHandler(IPLMReadDbContext db, ICur
         var retryFormulaId = latestTrial is { Status: HRM.Domain.Enums.SampleRequests.SampleTrialStatus.Failed, DeliveredSampleQuantityKg: > 0, SentDate: not null }
             ? latestTrial.FormulaId : null;
         if (!paused && query.ForSending && permissions.HasPermission(ApplicationPermissions.PLM.ManageSampleLabWorkflow) && SampleFlowRules.IsOpen(request.Status))
-            candidates = await SampleDeliveryRules.SendableFormulas(db.Formulas.AsNoTracking(), db.SampleRequestSampleTrials, request, retryFormulaId)
+            candidates = await SampleDeliveryRules.SendableFormulas(db.Formulas.AsNoTracking(), db.SampleRequestSampleTrials, request, retryFormulaId,
+                    ChipThenSampleRules.LatestPlan(events)?.RecordedAt)
                 .OrderBy(f => f.ExternalId).Select(f => new SampleDeliveryCandidate(f.FormulaId, f.ExternalId, f.UpdatedDate ?? f.CreatedDate)
                 { Name = f.Name, Note = f.Note, Status = f.Status, Confirmed = f.Status != "Draft" }).ToArrayAsync(ct);
         return new(request.UpdatedDate, candidates, batches);

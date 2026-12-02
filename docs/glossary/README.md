@@ -18,6 +18,7 @@ Tỷ lệ sử dụng (Usage rate) là phần trăm sản phẩm màu/phụ gia 
 | Thuật ngữ | Nghĩa dễ hiểu | Ví dụ trong dự án |
 | --- | --- | --- |
 | End user / Người dùng cuối | Tên người dùng cuối lưu trong Product.EndUser, khác khách hàng trực tiếp của TP. | Summary tìm bằng `End user: Toyota` hoặc chọn gợi ý End user; chỉ trong các TP được phép xem. |
+| Mã số nhựa/ mô tả | Mã hoặc mô tả nhựa sử dụng trên yêu cầu phối mẫu, lưu ở `Product.Code`. | PP 3015 |
 | Lab từ chối / LabDeclined | TP dừng do Lab từ chối, khác Hủy và khác tạm dừng lịch sử; không phải trạng thái VU. | Sale xem lý do; yêu cầu bổ sung hợp lệ đưa cùng TP về Đang xử lý, giữ ColorCode và lịch sử. |
 | Mẫu mới trong ưu tiên Lab | TP còn trạng thái New, chưa bắt đầu xử lý; không phải tất cả TP tạo trong ngày. | TP tạo hôm trước vẫn New thì tiếp tục thuộc Mẫu mới; TP đã InProgress không thuộc nhóm này. |
 | Chuyển trạng thái lên đơn hàng | Việc Lab hoàn thành công thức sang Completed để Sale chọn khi lên đơn. | Chốt công thức báo giá hoặc chip đã đủ điều kiện lên đơn. |
@@ -40,6 +41,11 @@ mở lại để gửi chip rồi kg, từng lần gửi mới có Trial riêng;
 đã được hệ thống tự gán cho TP và không phải bằng chứng xác nhận lịch sử.
 
 ## Giao diện và thao tác
+
+Chỉnh thành phần sau gửi chip / Chip-only composition editing: thay NVL hoặc định
+lượng của VU chỉ có lần gửi chip, giữ phiên bản công thức lúc khách đã nhận.
+Nhãn Đã gửi chip không tự cấp quyền sửa; chỉ cần từng gửi kg thì vẫn khóa thành phần,
+kể cả lần gửi mới nhất là chip. Contract tại README Formula.
 
 Lưu kèm khi xác nhận: lưu thay đổi đang nhập cùng thao tác gửi hoặc hoàn thành,
 không cần bấm Lưu riêng. Ví dụ công thức PLM dùng status transition cho gửi chip;
@@ -202,6 +208,8 @@ tổng Std bằng 1 (100%). Dán chưa ghi DB và không tạo danh mục vật 
 | Lab hoàn thành / Lab work completed | Lab đã xong phần việc hiện tại; khác với việc khách chấp nhận kết quả hoặc đóng toàn bộ hồ sơ. | Báo cáo mẫu tính giá đã duyệt hoặc chip/mẫu đã gửi là Lab hoàn thành; khách yêu cầu làm lại thì chuyển về đang làm. Khách đồng ý giá, chip đạt và mẫu đạt được đếm riêng. |
 
 ## Hiệu ứng và chuyển động
+
+Vòng công đoạn sản xuất là viền chia đoạn quanh mốc Đang xử lý, thể hiện bằng chứng Cân/Trộn/Chạy máy/Báo cáo; không phải phần trăm sản lượng. Người vận hành trong báo cáo là Employee từ Operator của báo cáo ca, khác người ghi EventLog và không tự được coi là người đang thao tác MFG hiện tại. Báo cáo theo VA có thể được nhiều MFG dùng chung, nên không tự cộng thành sản lượng riêng từng lệnh.
 
 | Thuật ngữ | Nghĩa dễ hiểu | Ví dụ trong dự án |
 | --- | --- | --- |
@@ -467,7 +475,8 @@ Ngày nghiệp vụ và ngày tạo bản ghi là hai mốc khác nhau: ngày ng
 | Thuật ngữ | Nghĩa dễ hiểu | Ví dụ trong dự án |
 | --- | --- | --- |
 | Compare-and-swap / Cập nhật có kiểm tra phiên bản | Chỉ lưu nếu phiên bản hiện tại còn khớp với lúc người dùng đọc; nếu đã đổi thì yêu cầu tải lại. | Chọn theo dõi hồ sơ cũ phải khớp expectedUpdatedDate để tránh ghi đè lựa chọn đồng thời. |
-| Audit log / Nhật ký thay đổi | Ghi nhận ai sửa dữ liệu, lúc nào, trên hồ sơ nào và giá trị thay đổi; tách khỏi sự kiện nghiệp vụ. | AuditLogs lưu lịch sử sửa SampleRequest/Product; xác nhận công thức và đồng ý/thu hồi giá lưu ở SampleRequestWorkflowEvent. |
+| Audit log / Nhật ký thay đổi | Ghi nhận ai sửa dữ liệu, lúc nào, trên hồ sơ nào và giá trị thay đổi; tách khỏi sự kiện nghiệp vụ. | AuditLogs lưu lịch sử sửa SampleRequest/Product; MfgAuditLogs ghi thay đổi MFG/VA và yêu cầu PDF trong ứng dụng. Yêu cầu in không xác nhận giấy đã in. |
+| Audit activity / Lượt thao tác trong lịch sử | Nhóm các dòng audit gốc thuộc cùng một lần thao tác để chỉ trình bày thay đổi nghiệp vụ có ý nghĩa. | Một lần sửa VA có nhiều dòng NVL vẫn hiện một lượt; danh sách lấy hai thay đổi đầu, mở chi tiết mới tải đủ. Không gộp TP đạt/lỗi hay các lot thành một lượng. |
 | Actionable work list / Danh sách việc cần xử lý | Danh sách phân theo người đang cần hành động và việc tiếp theo, dùng lại dữ liệu nghiệp vụ đã ghi. | Sale thấy mẫu cần lấy phản hồi; Lab thấy mẫu cần làm lại, không phải nhập thêm báo cáo riêng. |
 | Drill-down / Xem danh sách từ số tổng | Bấm một số liệu tổng hợp để xem đúng các hồ sơ cấu thành số đó với cùng bộ lọc. | Admin bấm số mẫu hoàn thành của một chi nhánh để mở danh sách chi tiết. |
 | Manual delay / Đánh dấu delay thủ công | Dấu theo dõi chủ động đưa hồ sơ còn mở vào công việc Lab ngoài phạm vi tháng mặc định; không thay trạng thái hoàn thành/hủy. | Admin bật delay cho mẫu cũ để Lab tiếp tục thấy trong Cần làm. |
@@ -556,7 +565,7 @@ Feature flag là cờ cấu hình chọn bật/tắt một khả năng hoặc nh
 
 ## Đợt giao và phân bổ phiếu
 
-Ngày yêu cầu (requestedDate) là ngày khách muốn nhận; ngày hứa (promisedDate) là ngày được bộ phận phụ trách cam kết, null nghĩa chưa hẹn. Trong API lịch giao, Single là một đợt, Split là nhiều đợt kể cả trùng ngày. Không đồng nhất những ngày này với ngày dự kiến sản xuất của MFG.
+Ngày yêu cầu (requestedDate) là ngày khách muốn nhận; ngày hứa (promisedDate) là ngày cam kết. Split ưu tiên ngày riêng rồi mặc định ExpectedDate MFG; cả hai null mới là chưa hẹn. Materialize là lưu mặc định đang thấy thành ngày riêng khi người dùng chỉnh lịch. Ngày chung là lệnh ghi đè: API gửi một ngày đặt tất cả ngày hứa đợt, ExpectedDeliveryDate dòng và ExpectedDate MFG cùng ngày, kể cả ngày riêng đã lưu. Chỉnh từng đợt không tính ngày đại diện ghi ngược lên MFG. Single là một đợt, Split là nhiều đợt kể cả trùng ngày; không suy ngày hứa từ ngày yêu cầu hoặc ManufacturingDate.
 
 Lưu nguyên tử MFG và ngày hứa / Atomic MFG promise save: một request Lưu chung cập nhật thông tin lệnh cùng ngày hứa của các đợt trong một transaction DB. Nếu revision lịch cũ hoặc một bước ghi lỗi thì không commit phần nào. `SaveChanges` trung gian chưa phải commit; mỗi dòng lịch vẫn có revision riêng, còn ngày dự kiến sản xuất giữ độc lập.
 

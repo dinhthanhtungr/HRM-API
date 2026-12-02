@@ -53,6 +53,7 @@ public sealed class ManufacturingColourNameFillTests
         Assert.Equal(255, result.Data!.Examined); Assert.Equal(251, result.Data.Matched);
         Assert.Equal(0, result.Data.Updated); Assert.Equal(100, result.Data.Items.Count); Assert.True(result.Data.HasMoreItems);
         Assert.Equal(0, store.Saves); Assert.Empty(log.Items);
+        Assert.Empty(store.Added.OfType<MfgAuditLog>());
         Assert.Equal(255, orders.Count(x => x.CompanyId == company && x.IsActive && x.ColorName is null));
 
         MfgProductionOrder Order(Guid productId, string? color = null) => new()
@@ -65,9 +66,10 @@ public sealed class ManufacturingColourNameFillTests
         public List<EventLogCreateRequest> Items { get; } = [];
         public Func<Task>? AfterFirst { get; set; }
         public bool Throw { get; set; }
+        public int? ThrowOnCall { get; set; }
         public async Task AddAsync(EventLogCreateRequest request, CancellationToken cancellationToken = default)
         {
-            if (Throw) throw new InvalidOperationException("Simulated audit failure");
+            if (Throw || ThrowOnCall == Items.Count + 1) throw new InvalidOperationException("Simulated audit failure");
             Items.Add(request);
             if (Items.Count == 1 && AfterFirst is not null) await AfterFirst();
         }

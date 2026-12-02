@@ -73,7 +73,7 @@ public sealed partial class DeliveryScheduleService(IDeliveryScheduleDbContext d
         var writable = !Closed(detail.MerchandiseOrder.Status) && !unreconciled && hasEditCapability
             && (DeliveryOrderAccessRules.CanManage(user) || await FindAsync(orderId, detailId, true, ct) is not null);
         var legacyPromise = detail.ExpectedDeliveryDate;
-        if (rows.Count == 0 && !legacyPromise.HasValue)
+        if (rows.Count > 1 || (rows.Count == 0 && !legacyPromise.HasValue))
             legacyPromise = await db.MfgOrderPOs.AsNoTracking().Where(x => x.IsActive && x.MerchandiseOrderDetailId == detailId
                 && x.ProductionOrder.CompanyId == user.CompanyId && x.ProductionOrder.IsActive
                 && x.ProductionOrder.Status.Trim().ToLower() != "canceled" && x.ProductionOrder.Status.Trim().ToLower() != "cancelled")
@@ -98,7 +98,7 @@ public sealed partial class DeliveryScheduleService(IDeliveryScheduleDbContext d
     }
 
     private async Task<OperationResult> SaveInTransactionAsync(Guid orderId, Guid detailId, SaveDeliverySchedulesRequest request, CancellationToken ct,
-        bool notifySingleSchedule = false)
+        bool notifySingleSchedule = false, bool deferPromiseNotifications = false)
     {
         await db.LockDeliveryScheduleAsync(user.CompanyId!.Value, detailId, ct);
         var detail = await FindAsync(orderId, detailId, true, ct);
@@ -133,9 +133,11 @@ public sealed partial class DeliveryScheduleService(IDeliveryScheduleDbContext d
             row.PromisedDate = input.PromisedDate?.ToDateTime(TimeOnly.MinValue);
             row.RequestNote = input.RequestNote?.Trim(); row.PromiseNote = input.PromiseNote?.Trim();
             row.UpdatedBy = user.EmployeeId!.Value; row.UpdatedDate = clock.Now;
-            var previousPromise = current.Items.FirstOrDefault(x => x.Id == input.Id)?.PromisedDate;
-            if ((notifySingleSchedule || current.Items.Count > 1 || request.Items.Count > 1) && previousPromise != input.PromisedDate)
-                promiseChanges.Add(new(row.MerchandiseOrderDeliveryScheduleId, input.Quantity, input.RequestedDate, previousPromise, input.PromisedDate));
+            var previousPromise = current.Items.FirstOrDefault(x => x.Id == input.Id)?.PromisedDate
+                ?? (current.Items.Count > 1 ? current.LegacyPromisedDate : null);
+            var nextPromise = input.PromisedDate ?? (current.Items.Count > 1 ? current.LegacyPromisedDate : null);
+            if ((notifySingleSchedule || current.Items.Count > 1 || request.Items.Count > 1) && previousPromise != nextPromise)
+                promiseChanges.Add(new(row.MerchandiseOrderDeliveryScheduleId, input.Quantity, input.RequestedDate, previousPromise, nextPromise));
         }
         // Legacy fields remain a summary, never change prices/payment/quantity here.
         detail.DeliveryRequestDate = request.Items.Min(x => x.RequestedDate).ToDateTime(TimeOnly.MinValue);
@@ -152,7 +154,7 @@ public sealed partial class DeliveryScheduleService(IDeliveryScheduleDbContext d
         var statusAtCommit = await db.MerchandiseOrders.AsNoTracking().Where(x => x.CompanyId == user.CompanyId && x.IsActive && x.MerchandiseOrderId == orderId)
             .Select(x => x.Status).FirstOrDefaultAsync(ct);
         if (statusAtCommit is null || Closed(statusAtCommit)) return OperationResult.Fail("Đơn đã đóng trong lúc lưu lịch. Thay đổi lịch đã được hoàn tác.");
-        if (promiseNotifications is not null && promiseChanges.Count > 0)
+        if (!deferPromiseNotifications && promiseNotifications is not null && promiseChanges.Count > 0)
             await promiseNotifications.PublishAsync(detail, promiseChanges, ct);
         return OperationResult.Ok();
     }

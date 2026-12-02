@@ -45,7 +45,7 @@ internal sealed class GetManufacturingFormulaVersionsQueryHandler(
         var headers = await query.OrderByDescending(x => x.VersionNo).ThenByDescending(x => x.ManufacturingFormulaVersionId)
             .Skip((int)skip)
             .Take(request.PageSize)
-            .Select(x => new { x.ManufacturingFormulaVersionId, x.VersionNo, x.Status, x.EffectiveFrom, x.EffectiveTo, x.Note })
+            .Select(x => new { x.ManufacturingFormulaVersionId, x.VersionNo, x.Status, x.EffectiveFrom, x.EffectiveTo, x.Note, x.ChangedBy, x.ChangedByAccountSnapshot })
             .ToListAsync(ct);
         var ids = headers.Select(x => x.ManufacturingFormulaVersionId).ToArray();
         var canViewPrice = visibility.CanViewFormulaPrices();
@@ -74,7 +74,9 @@ internal sealed class GetManufacturingFormulaVersionsQueryHandler(
             x.EffectiveFrom,
             x.EffectiveTo,
             x.Note,
-            lookup[x.ManufacturingFormulaVersionId].ToList()
+            lookup[x.ManufacturingFormulaVersionId].ToList(),
+            x.ChangedBy,
+            x.ChangedByAccountSnapshot
         ))
             .ToList();
         return OperationResult<PagedResult<ManufacturingFormulaVersionDto>>.Ok(new PagedResult<ManufacturingFormulaVersionDto>(data, count, request.PageNumber, request.PageSize));

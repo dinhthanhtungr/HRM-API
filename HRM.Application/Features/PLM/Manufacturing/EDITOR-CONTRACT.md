@@ -7,7 +7,7 @@
   `canEditItems`, `readOnlyReason`, `stepOptions`, `formulaSources`.
 - `POST /api/v1/plm/production-orders/{id}/actions`: unified editor mutation.
   `Save`, `UseStock` and `SaveAndCreateFormula` optionally include `deliveryPromises` (order/detail IDs, schedule revision,
-  changed schedule IDs and nullable promised dates). The Inform response advertises
+    all displayed schedule dates of an edited line, including inherited defaults). The Inform response advertises
   `supportsDeliveryPromisesSave: true`; older responses must not enable this editor.
   Header/VA changes and promised dates commit in the same MFG transaction, with
   schedule capability, scope and concurrency rechecked. No separate schedule write
@@ -89,8 +89,10 @@ Unknown stored process values survive a header-only save; new values must be val
 
 For `Save`, `selectedFormulaId` and `items` must be sent together when changing
 the selected VA. Server verifies the open selection, resolves references, lot,
-unit/category/price, generates material-change notes and replaces items without
-creating a formula snapshot, preserving legacy Inform behavior.
+unit/category/price, generates material-change notes and replaces items. A real
+item change now creates a before-edit formula snapshot with ChangedBy and account
+snapshot; unchanged saves do not create another version. See MFG-AUDIT.md for
+audit visibility, transaction guarantees and schema prerequisites.
 
 `SaveAndCreateFormula` requires sourceFormulaId, origin and items, and resolves its
 source against server options. Only FromVu (first production) creates an

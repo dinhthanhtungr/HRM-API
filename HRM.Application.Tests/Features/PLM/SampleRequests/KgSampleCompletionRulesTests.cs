@@ -7,6 +7,46 @@ namespace HRM.Application.Tests.Features.PLM.SampleRequests;
 
 public sealed class KgSampleCompletionRulesTests
 {
+    [Theory]
+    [InlineData("CustomerPriceAccepted", true)]
+    [InlineData("CustomerPriceAcceptanceRevoked", false)]
+    [InlineData("CustomerPriceRejected", false)]
+    [InlineData("CustomerPriceNoResponse", false)]
+    public void RequestPriceAcceptanceSurvivesFormulaChangeButLatestPriceOutcomeWins(string outcome, bool expected)
+    {
+        var oldFormula = Guid.NewGuid();
+        var selectedFormula = Guid.NewGuid();
+        var request = new SampleRequest { CreatedDate = new DateTime(2026, 10, 20), InfoType = "Quotation" };
+        var trial = new SampleRequestSampleTrial { FormulaId = selectedFormula, SentDate = new DateTime(2026, 12, 1),
+            DeliveredSampleQuantityKg = 2, Status = SampleTrialStatus.Approved };
+        SampleRequestWorkflowEvent[] history = [
+            new() { EventType = outcome, FormulaId = oldFormula, RecordedAt = new DateTime(2026, 10, 25) },
+            new() { EventType = "CustomerPriceAccepted", FormulaId = oldFormula, RecordedAt = new DateTime(2026, 10, 21) }
+        ];
+
+        Assert.Equal(expected, KgSampleCompletionRules.HasRequiredPriceAcceptance(request, history));
+        Assert.Equal(expected, KgSampleCompletionRules.IsSatisfied(trial, selectedFormula, history, request));
+        Assert.Equal(selectedFormula, trial.FormulaId);
+        Assert.Null(request.FormulaId);
+    }
+
+    [Fact]
+    public void RecordingApprovedSampleCanPreserveRequestAndFormulaWhilePriceIsPending()
+    {
+        var formula = new Formula { FormulaId = Guid.NewGuid(), Status = "SampleSent" };
+        var trial = new SampleRequestSampleTrial { FormulaId = formula.FormulaId, Formula = formula,
+            DeliveredSampleQuantityKg = 1, Status = SampleTrialStatus.SampleSent };
+        var request = new SampleRequest { Status = "SampleSent", InfoType = "Quotation" };
+        Assert.False(KgSampleCompletionRules.HasRequiredPriceAcceptance(request, []));
+        SampleRequestSampleTrialApprovalRules.ApplyApproved(request, trial, [formula], Guid.NewGuid(), DateTime.Now,
+            "APPROVED", currentWorkflow: true, completeRequest: false);
+        Assert.Equal(SampleTrialStatus.Approved, trial.Status);
+        Assert.NotNull(trial.CustomerReplyDate);
+        Assert.Equal("SampleSent", request.Status);
+        Assert.Equal("SampleSent", formula.Status);
+        Assert.False(formula.IsSelect);
+    }
+
     [Fact]
     public void PriceAcceptedOnAnotherFormulaKeepsTheSelectedSampleOption()
     {

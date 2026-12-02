@@ -41,7 +41,8 @@ internal sealed class FormulaPricingReviewService
         Guid companyId,
         CancellationToken cancellationToken)
     {
-        if (!string.Equals(formula.Status, FormulaStatus.Approved.ToString(), StringComparison.OrdinalIgnoreCase) ||
+        if (!(string.Equals(formula.Status, FormulaStatus.Approved.ToString(), StringComparison.OrdinalIgnoreCase) ||
+              string.Equals(formula.Status, FormulaStatus.SampleSent.ToString(), StringComparison.OrdinalIgnoreCase)) ||
             request?.Materials is null ||
             (request.ProductId is { } productId && productId != Guid.Empty && productId != formula.ProductId))
         {

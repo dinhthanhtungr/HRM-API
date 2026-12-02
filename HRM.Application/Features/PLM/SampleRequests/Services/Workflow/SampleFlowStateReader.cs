@@ -42,7 +42,7 @@ internal static class SampleFlowStateReader
             !events.Any(e => e.SampleRequestId == r.SampleRequestId && e.EventType == SampleRequestWorkflowEvents.FormulaConfirmed && e.FormulaId.HasValue))
             .Select(r => r.SampleRequestId).ToArray();
         var candidateRequests = unlinkedIds.Length == 0 ? new HashSet<Guid>() : (await DeliveryOptions.SampleDeliveryRules.RequestsWithUnsentConfirmedFormula(
-                db.SampleRequests.Where(x => x.CompanyId == company && unlinkedIds.Contains(x.SampleRequestId)), db.Formulas, db.SampleRequestSampleTrials)
+                db.SampleRequests.Where(x => x.CompanyId == company && unlinkedIds.Contains(x.SampleRequestId)), db.Formulas, db.SampleRequestSampleTrials, db.SampleRequestWorkflowEvents)
             .ToArrayAsync(ct)).ToHashSet();
         var trialGroups = trials.GroupBy(x => x.SampleRequestId).ToDictionary(x => x.Key, x => x.ToArray());
         var eventGroups = events.GroupBy(x => x.SampleRequestId).ToDictionary(x => x.Key, x => (IReadOnlyList<SampleRequestWorkflowEvent>)x.ToArray());
@@ -98,6 +98,7 @@ internal static class SampleFlowStateReader
                 item.Flow = item.Flow with { AllowedActions = sale ? ["ResumeAfterLabRejection"] : [] };
                 item.CanUpdateCustomerFeedback = false;
                 item.CanConfirmCustomerPrice = false;
+                item.CanConfirmWithQuotationDate = false;
                 item.CanRecordCustomerFeedbackNote = false;
                 continue;
             }
@@ -154,7 +155,7 @@ internal static class SampleFlowStateReader
             x.IsActive && x.FormulaId == formula.FormulaId && x.SampleRequest.CompanyId == request.CompanyId &&
             x.DeliveredSampleQuantityKg > 0 && x.SentDate != null, ct);
         var hasCandidate = formula == null && await DeliveryOptions.SampleDeliveryRules.RequestsWithUnsentConfirmedFormula(
-                db.SampleRequests.Where(x => x.CompanyId == request.CompanyId && x.SampleRequestId == request.SampleRequestId), db.Formulas, db.SampleRequestSampleTrials).AnyAsync(ct);
+                db.SampleRequests.Where(x => x.CompanyId == request.CompanyId && x.SampleRequestId == request.SampleRequestId), db.Formulas, db.SampleRequestSampleTrials, db.SampleRequestWorkflowEvents).AnyAsync(ct);
         var customerCode = request.Customer?.ExternalId ?? await db.Customers.AsNoTracking()
             .Where(x => x.CustomerId == request.CustomerId && x.CompanyId == request.CompanyId)
             .Select(x => x.ExternalId).SingleOrDefaultAsync(ct);
@@ -270,6 +271,10 @@ internal static class SampleFlowStateReader
             if (formula == null || (request.SampleQuantity > 0 ? formula.Status is not ("SampleSent" or "Completed") : formula.Status != "Completed"))
                 blockers.Add("FormulaFinalizationRequired");
         }
+        if (!legacy && formula != null && (formula.Status == "Completed" ||
+            SampleRequestPlanRules.WasFormulaSentBeforePlan(formula.FormulaId, events,
+                trials ?? (trial is null ? [] : [trial]))))
+            actions.RemoveAll(action => action == "Send");
         if (blockers.Count > 0) actions.RemoveAll(action => action == "Complete");
         if (!actions.Contains("Complete") && blockers.Count == 0) blockers.Add("CompletionUnavailable");
         return new(legacy ? "Legacy" : "ChipAndSample", stage, formula?.FormulaId,

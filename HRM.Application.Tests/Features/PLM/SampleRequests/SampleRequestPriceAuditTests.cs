@@ -7,6 +7,24 @@ namespace HRM.Application.Tests.Features.PLM.SampleRequests;
 
 public sealed class SampleRequestPriceAuditTests
 {
+    [Theory]
+    [InlineData("Quotation", true, true)]
+    [InlineData("Báo giá", false, false)]
+    [InlineData("ColorSampleSet", true, false)]
+    public async Task SentLegacyQuotationCanAcceptPriceAfterExplicitFollowUp(string type, bool followedUp, bool expected)
+    {
+        var (db, store) = ProductionOrders.ProductionOrderTestStore.CreateContext<HRM.Application.Abstractions.Persistence.PLM.IPLMWriteDbContext>();
+        var company = Guid.NewGuid();
+        var item = new HRM.Application.Features.PLM.SampleRequests.Dtos.SampleTrials.SampleRequestSampleTrialReportDto
+            { SampleRequestId = Guid.NewGuid(), SampleRequestStatus = "SampleSent", InfoType = type };
+        store.Seed(nameof(db.SampleRequestWorkflowEvents), new SampleRequestWorkflowEvent {
+            SampleRequestId = item.SampleRequestId, CompanyId = company,
+            EventType = followedUp ? "SampleRequestFollowUpStarted" : "LabFormulaConfirmed"
+        });
+        await SampleRequestCustomerPriceAudit.AttachAsync(db, company, [item], default);
+        Assert.Equal(expected, item.RequiresCustomerPriceConfirmation);
+    }
+
     [Fact]
     public void AcceptanceKeepsActualCustomerDateSeparateFromRecordedDateAndNotes()
     {

@@ -20,6 +20,7 @@ public sealed record DeliveryDateSummaryDto(
         return new(workspace.Items.Count == 1 ? DeliveryDateMode.Single : DeliveryDateMode.Split,
             workspace.CanEditPromise,
             workspace.Items.OrderBy(x => x.RequestedDate).ThenBy(x => x.Id)
-                .Select(x => new DeliveryDateItemDto(x.Id, x.Quantity, x.RequestedDate, x.PromisedDate, true)).ToArray());
+                .Select(x => new DeliveryDateItemDto(x.Id, x.Quantity, x.RequestedDate,
+                    x.PromisedDate ?? (workspace.Items.Count > 1 ? workspace.LegacyPromisedDate : null), true)).ToArray());
     }
 }

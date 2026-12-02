@@ -23,6 +23,7 @@ namespace HRM.Application.Features.PLM.Formulas.Dtos.Commons
         public string? SentByName { get; set; }
         public DateTime? SentDate { get; set; }
         public string? LastDeliveryKind { get; set; }
+        public bool? IsCompositionEditable { get; set; }
 
         public decimal? TotalPrice { get; set; }
         public decimal? RealtimeMaterialCost { get; set; }

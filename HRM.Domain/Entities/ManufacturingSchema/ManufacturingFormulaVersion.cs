@@ -16,6 +16,9 @@ namespace HRM.Domain.Entities.ManufacturingSchema
         public DateTime? EffectiveFrom { get; set; }
         public DateTime? EffectiveTo { get; set; }
         public string? Note { get; set; }
+        /// <summary>Person saving the edit which caused this before-edit snapshot; null for legacy rows.</summary>
+        public Guid? ChangedBy { get; set; }
+        public string? ChangedByAccountSnapshot { get; set; }
 
         public ICollection<ManufacturingFormulaVersionItem> Items { get; set; } = new List<ManufacturingFormulaVersionItem>();
 

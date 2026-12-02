@@ -17,5 +17,7 @@ public sealed record ManufacturingFormulaVersionDto(
     DateTime? EffectiveFrom,
     DateTime? EffectiveTo,
     string? Note,
-    IReadOnlyList<ManufacturingFormulaVersionItemDto> Items
+    IReadOnlyList<ManufacturingFormulaVersionItemDto> Items,
+    Guid? ChangedBy = null,
+    string? ChangedByAccountSnapshot = null
 );

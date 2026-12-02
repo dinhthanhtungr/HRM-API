@@ -153,7 +153,7 @@ internal sealed class CreateProductionOrderFormulaCommandHandler(
             order.ExpectedDate = request.ExpectedDate;
             order.ManufacturingDate = request.ManufacturingDate;
             order.PlpuNote = await inputResolver.BuildPlpuNoteAsync(order, source, items, resolved.Data, request.PlpuNote ?? order.PlpuNote, ct, allowUntrackedSourceRows: !isReplacement);
-            order.LabNote = ManufacturingNoteRules.MergeLab(request.LabNote ?? order.LabNote, sourceNote);
+            PatchHelper.SetIfNotNull(request.LabNote, () => order.LabNote, v => order.LabNote = v);
             PatchHelper.SetIfNotNull(request.Requirement, () => order.Requirement, v => order.Requirement = v);
             PatchHelper.SetIfNotNull(request.QcCheck, () => order.QcCheck, v => order.QcCheck = v);
             var vuId = isVu ? source.FormulaId : order.FormulaId;
@@ -247,7 +247,8 @@ internal sealed class CreateProductionOrderFormulaCommandHandler(
                 if (!saved.Success) return OperationResult<ProductionOrderFormulaCreatedDto>.Fail(saved.Message ?? "Không thể lưu ngày hứa.");
             }
             await db.SaveChangesAsync(ct);
-            await promisedDelivery.PublishAsync(order.MfgProductionOrderId, order.ExternalId, previousExpectedDate, order.ExpectedDate, ct);
+            if (command.DeliveryPromises is not { Count: > 0 })
+                await promisedDelivery.PublishAsync(order.MfgProductionOrderId, order.ExternalId, previousExpectedDate, order.ExpectedDate, ct);
             await transaction.CommitAsync(ct);
             return OperationResult<ProductionOrderFormulaCreatedDto>.Ok(new ProductionOrderFormulaCreatedDto(formula.ManufacturingFormulaId, formula.ExternalId, order.Status, autoSchedule));
         }

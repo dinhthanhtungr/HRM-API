@@ -30,7 +30,7 @@ internal static class SampleRequestWorkflowPublicationRules
             evt.CompanyId == companyId && evt.RecordedByEmployeeId == actorId &&
             evt.EventType is SampleRequestWorkflowEvents.LabNote or SampleRequestWorkflowEvents.Created or SampleRequestWorkflowEvents.StandardReceived or
                 SampleRequestWorkflowEvents.FormulaConfirmed or SampleRequestWorkflowEvents.PriceAccepted or
-                SampleRequestWorkflowEvents.PriceRevoked or SampleRequestWorkflowEvents.SampleSent or
+                SampleRequestWorkflowEvents.LabDeclined or SampleRequestWorkflowEvents.PriceRevoked or SampleRequestWorkflowEvents.SampleSent or
                 SampleRequestWorkflowEvents.FeedbackRecorded or SampleRequestWorkflowEvents.RequestCancelled or
                 Services.Workflow.SampleFlowRules.PriceFeedbackShared or Services.Workflow.SampleFlowRules.QuotationFinalized or Services.Workflow.SampleFlowRules.ChipFinalized or Services.Workflow.SampleFlowRules.ChipReopened or Services.Workflow.SampleFlowRules.KgRequested or
                 Services.Workflow.SampleFlowRules.CompletedWithoutTrial or Services.Workflow.SampleFlowRules.PriceRejected or

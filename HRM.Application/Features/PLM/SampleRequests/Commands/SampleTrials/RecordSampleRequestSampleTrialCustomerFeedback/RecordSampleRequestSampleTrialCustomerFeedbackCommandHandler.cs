@@ -183,6 +183,13 @@ internal sealed class RecordSampleRequestSampleTrialCustomerFeedbackCommandHandl
                     x.IsActive)
                 .ToListAsync(cancellationToken);
 
+            var completeRequest = true;
+            if (currentWorkflow && trial.DeliveryKind == SampleDeliveryKind.TrialSample)
+            {
+                var priceEvents = await _dbContext.SampleRequestWorkflowEvents.AsNoTracking().Where(e => e.CompanyId == scope.CompanyId &&
+                    e.SampleRequestId == sampleRequest.SampleRequestId).OrderByDescending(e => e.RecordedAt).ThenByDescending(e => e.Id).ToListAsync(cancellationToken);
+                completeRequest = KgSampleCompletionRules.HasRequiredPriceAcceptance(sampleRequest, priceEvents);
+            }
             SampleRequestSampleTrialApprovalRules.ApplyApproved(
                 sampleRequest,
                 trial,
@@ -191,7 +198,7 @@ internal sealed class RecordSampleRequestSampleTrialCustomerFeedbackCommandHandl
                 now,
                 replyStatus!,
                 replyNote,
-                replyDate, currentWorkflow);
+                replyDate, currentWorkflow, completeRequest);
         }
         else if (request.Status == SampleTrialStatus.Failed && SampleTrialFeedbackRules.CanReopen(sampleRequest.Status))
         {

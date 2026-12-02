@@ -2,6 +2,7 @@
 using HRM.Application.Abstractions.Persistence.PLM;
 using HRM.Application.Abstractions.Security;
 using HRM.Application.Commons.Models;
+using HRM.Application.Commons.Authorization;
 using HRM.Application.Features.PLM.SampleRequests.Commands.SendSampleRequestMessage;
 using HRM.Application.Features.PLM.SampleRequests.Rules;
 using HRM.Application.Features.PLM.SampleRequests.Queries;
@@ -145,14 +146,19 @@ internal sealed class CreateSampleRequestCommandHandler
         }
 
         var productId = productResult.Data;
-        var initialStatus = await ResolveInitialStatusAsync(
+        var product = await ReadProductAsync(
             productId,
             currentCompanyId,
             cancellationToken);
-        initialStatus = SampleRequestCustomerPriceRules.ResolveSubmittedStatus(initialStatus, request.InfoType);
+        var initialStatus = SampleRequestCustomerPriceRules.ResolveSubmittedStatus(
+            SampleRequestStatusTransitionRules.ResolveInitialStatus(product), request.InfoType);
         var waitingForLeader = _feedbackFollowUpEnabled && !string.Equals(request.RequestType, "private", StringComparison.OrdinalIgnoreCase)
             && await SampleFeedbackReview.CountAsync(_dbContext, currentCompanyId, request.CustomerId, cancellationToken)
                 > CustomerFeedbackBacklog.MaximumWithoutReview;
+
+        var status = waitingForLeader ? SampleFeedbackReview.Waiting : initialStatus;
+        if (SampleRequestResinCode.IsRequired(status, _currentUser.IsInRole(ApplicationRoles.Sales.SaleUser)) && !SampleRequestResinCode.IsValid(product?.Code))
+            return OperationResult<Guid>.Fail(SampleRequestResinCode.Error);
 
         if (request.FormulaId.HasValue)
         {
@@ -189,7 +195,7 @@ internal sealed class CreateSampleRequestCommandHandler
             FormulaId = request.FormulaId,
             BranchId = request.BranchId,
             CompanyId = currentCompanyId,
-            Status = waitingForLeader ? SampleFeedbackReview.Waiting : initialStatus,
+            Status = status,
             RequestType = request.RequestType.Trim(),
             ExpectedQuantity = request.ExpectedQuantity,
             ExpectedPrice = request.ExpectedPrice,
@@ -510,12 +516,12 @@ internal sealed class CreateSampleRequestCommandHandler
         return OperationResult<Guid>.Ok(newProduct.ProductId);
     }
 
-    private async Task<string> ResolveInitialStatusAsync(
+    private async Task<Product?> ReadProductAsync(
         Guid productId,
         Guid companyId,
         CancellationToken cancellationToken)
     {
-        var product = _dbContext.Products.Local
+        return _dbContext.Products.Local
             .FirstOrDefault(x => x.ProductId == productId && x.CompanyId == companyId && x.IsActive)
             ?? await _dbContext.Products
                 .AsNoTracking()
@@ -525,7 +531,6 @@ internal sealed class CreateSampleRequestCommandHandler
                     x.IsActive,
                     cancellationToken);
 
-        return SampleRequestStatusTransitionRules.ResolveInitialStatus(product);
     }
 
 

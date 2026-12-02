@@ -8,11 +8,15 @@ internal static class ManufacturingFormulaVersionWriter
     public static ManufacturingFormulaVersion SnapshotBeforeEdit(
         ManufacturingFormula formula,
         DateTime now,
-        string? note
+        string? note,
+        Guid? changedBy = null,
+        string? changedByAccount = null,
+        IReadOnlyCollection<ManufacturingFormulaVersionItem>? previousItems = null,
+        bool updateFormulaName = true
     )
     {
         var versionNo = formula.ManufacturingFormulaVersions.Select(x => x.VersionNo).DefaultIfEmpty().Max() + 1;
-        formula.Name = $"F{versionNo:D3}";
+        if (updateFormulaName) formula.Name = $"F{versionNo:D3}";
         foreach (var old in formula.ManufacturingFormulaVersions.Where(x => x.EffectiveTo == null))
         {
             old.EffectiveTo = now;
@@ -32,18 +36,29 @@ internal static class ManufacturingFormulaVersionWriter
 
             EffectiveFrom = now,
 
-            Note = note ?? formula.Note
+            Note = note ?? formula.Note,
+            ChangedBy = changedBy,
+            ChangedByAccountSnapshot = changedByAccount
 
         };
-        snapshot.Items = formula.ManufacturingFormulaMaterials.Where(x => x.IsActive).OrderBy(x => x.LineNo == 0 ? int.MaxValue : x.LineNo)
+        snapshot.Items = (previousItems ?? CaptureItems(formula)).ToList();
+        foreach (var item in snapshot.Items)
+            item.ManufacturingFormulaVersionId = snapshot.ManufacturingFormulaVersionId;
+        formula.ManufacturingFormulaVersions.Add(snapshot);
+        return snapshot;
+    }
+
+    public static IReadOnlyCollection<ManufacturingFormulaVersionItem> CaptureItems(ManufacturingFormula formula)
+        => formula.ManufacturingFormulaMaterials.Where(x => x.IsActive).OrderBy(x => x.LineNo == 0 ? int.MaxValue : x.LineNo)
             .ThenBy(x => x.MaterialExternalIdSnapshot)
             .Select(x => new ManufacturingFormulaVersionItem
         {
             ManufacturingFormulaVersionItemId = Guid.CreateVersion7(),
-            ManufacturingFormulaVersionId = snapshot.ManufacturingFormulaVersionId,
             LineNo = x.LineNo,
             MaterialId = x.MaterialId,
-            CategoryId = x.CategoryId, // Legacy snapshot omits ProductId/itemType; preserve that storage behavior explicitly.
+            CategoryId = x.CategoryId,
+            ProductId = x.ProductId,
+            itemType = x.itemType,
 
             Quantity = x.Quantity,
             UnitPrice = x.UnitPrice,
@@ -53,7 +68,4 @@ internal static class ManufacturingFormulaVersionWriter
             Unit = x.Unit ?? string.Empty
         })
             .ToList();
-        formula.ManufacturingFormulaVersions.Add(snapshot);
-        return snapshot;
-    }
 }

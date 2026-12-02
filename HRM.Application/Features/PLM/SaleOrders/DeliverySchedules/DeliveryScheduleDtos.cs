@@ -34,3 +34,8 @@ public sealed record DeliveryPromiseDateInput(
 public sealed record UpdateDeliveryPromisesRequest(
     [property: JsonRequired] string Revision,
     [property: JsonRequired] IReadOnlyList<DeliveryPromiseDateInput> Items);
+
+public sealed record UpdateDeliveryPromiseRequest([property: JsonRequired] DateOnly PromisedDate);
+
+public sealed record SchedulePromiseUpdate([property: JsonRequired] Guid ScheduleId, [property: JsonRequired] DateOnly PromisedDate);
+public sealed record UpdateSchedulePromisesRequest([property: JsonRequired] IReadOnlyList<SchedulePromiseUpdate> Items);

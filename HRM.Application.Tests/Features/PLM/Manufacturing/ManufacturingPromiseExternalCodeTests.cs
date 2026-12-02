@@ -21,7 +21,11 @@ public sealed partial class ManufacturingPromiseAtomicSaveTests
         var sender = DispatchProxy.Create<ISender, PromiseReadSender>();
         ((PromiseReadSender)(object)sender).Read = (query, ct) => readFails
             ? Task.FromResult(OperationResult<ManufacturingDeliverySchedulesDto>.Fail("Simulated read failure")) : reader.Handle(query, ct);
-        return new(f.Mfg, f.User, permissions, f.Service, sender);
+        var legacy = PromisedDeliveryTestFactory.Create(f.Mfg, f.User);
+        f.ExternalNotifications = legacy.Capture;
+        legacy.Capture.IsCommitted = () => f.Store.Transaction.Committed;
+        legacy.Capture.ThrowOnPublish = f.Notifications?.ThrowOnPublish ?? false;
+        return new(f.Mfg, f.User, permissions, f.Service, sender, legacy.Notifier);
     }
 
     public class PromiseReadSender : DispatchProxy
@@ -49,14 +53,16 @@ public sealed partial class ManufacturingPromiseAtomicSaveTests
         Assert.True(result.Success, result.Message);
         Assert.Equal(1, f.Store.Begins); Assert.Equal(0, f.Store.NestedBegins);
         Assert.True(f.Store.Transaction.Committed);
-        Assert.Equal(1, f.Notifications!.Count); Assert.False(f.Notifications.WasCommittedDuringPublish);
+        Assert.Single(f.ExternalNotifications!.Published); Assert.False(f.ExternalNotifications.WasCommittedDuringPublish);
+        Assert.Equal(0, f.Notifications!.Count);
         Assert.Equal(new DateTime(2026, 12, 9), f.Order.ExpectedDate);
+        Assert.Equal(after is null ? new DateTime(2026, 12, 9) : DateTime.Parse(after), f.Detail.ExpectedDeliveryDate);
         var detail = Assert.Single(result.Data!.Details);
         Assert.NotEqual(current.Revision, detail.Revision);
-        Assert.Equal(after, detail.DeliveryDates.Items.Single(x => x.ScheduleId == f.A.MerchandiseOrderDeliveryScheduleId).PromisedDate?.ToString("yyyy-MM-dd"));
+        Assert.Equal(after ?? "2026-12-09", detail.DeliveryDates.Items.Single(x => x.ScheduleId == f.A.MerchandiseOrderDeliveryScheduleId).PromisedDate?.ToString("yyyy-MM-dd"));
         var repeated = await handler.Handle(request with { Details = [request.Details[0] with { Revision = detail.Revision }] }, default);
         Assert.True(repeated.Success, repeated.Message);
-        Assert.Equal(1, f.Notifications.Count); Assert.Equal(1, f.Store.Saves);
+        Assert.Single(f.ExternalNotifications.Published);
     }
 
     [Theory]
@@ -105,6 +111,49 @@ public sealed partial class ManufacturingPromiseAtomicSaveTests
         Assert.Equal(0, f.Notifications!.Count);
     }
 
+    [Fact]
+    public async Task MfgPatchUsesLegacyAudienceMessageAndPayloadAndCoalescesIdenticalDateChanges()
+    {
+        var f = new Fixture(true); f.Order.ExternalId = "MFG-test"; f.Order.ExpectedDate = new(2026, 12, 9);
+        var db = (IDeliveryScheduleDbContext)f.Mfg;
+        foreach (var row in db.MerchandiseOrderDeliverySchedules) row.PromisedDate = new(2026, 12, 1);
+        var current = (await f.Service.GetAsync(f.Sale.MerchandiseOrderId, f.Detail.MerchandiseOrderDetailId, default))!;
+        var handler = ExternalHandler(f);
+        var result = await handler.Handle(new("MFG-test", [new(f.Detail.MerchandiseOrderDetailId, current.Revision,
+            current.Items.Select(row => new DeliveryPromiseDateInput(row.Id, new(2026, 12, 7))).ToArray())]), default);
+        Assert.True(result.Success, result.Message);
+        var notification = Assert.Single(f.ExternalNotifications!.Published);
+        Assert.Equal(HRM.Domain.Enums.Notifications.TopicNotifications.MerchandiseOrderPromisedDeliveryNotified, notification.Topic);
+        Assert.Equal(f.Sale.ExternalId, notification.Title);
+        Assert.Equal($"/plm/sale-orders?keyword={f.Sale.ExternalId}", notification.Link);
+        Assert.Equal("Ngày hứa giao đổi từ 01/12/2026 thành 07/12/2026. Lệnh: MFG-test. ĐHG: DHG-test.", notification.Message);
+        Assert.False(notification.UseExactAudience);
+        Assert.Contains(f.Sale.ManagerById, notification.TargetUserIds!);
+        Assert.Equal(2, notification.TargetUserIds!.Count); // Sale và leader qua resolver cũ.
+        using var payload = JsonDocument.Parse(notification.PayloadJson!);
+        Assert.Equal(f.Order.MfgProductionOrderId, payload.RootElement.GetProperty("manufacturingOrder").GetProperty("id").GetGuid());
+        Assert.Equal("2026-12-01", payload.RootElement.GetProperty("previousPromisedDeliveryDate").GetString());
+        Assert.Equal("2026-12-07", payload.RootElement.GetProperty("promisedDeliveryDate").GetString());
+        Assert.False(payload.RootElement.TryGetProperty("deliverySchedule", out _));
+        Assert.Equal(new DateTime(2026, 12, 9), f.Order.ExpectedDate);
+        Assert.Equal(0, f.Notifications!.Count);
+        Assert.False(f.ExternalNotifications.WasCommittedDuringPublish);
+    }
+
+    [Fact]
+    public async Task MfgPatchClearsDateButKeepsLegacyNoNotificationForNullNextDate()
+    {
+        var f = new Fixture(true); f.Order.ExternalId = "MFG-test"; f.Order.ExpectedDate = null;
+        f.A.PromisedDate = new(2026, 12, 1);
+        var current = (await f.Service.GetAsync(f.Sale.MerchandiseOrderId, f.Detail.MerchandiseOrderDetailId, default))!;
+        var result = await ExternalHandler(f).Handle(new("MFG-test", [new(f.Detail.MerchandiseOrderDetailId, current.Revision,
+            [new(f.A.MerchandiseOrderDeliveryScheduleId, null)])]), default);
+        Assert.True(result.Success, result.Message);
+        Assert.Null(f.A.PromisedDate);
+        Assert.Empty(f.ExternalNotifications!.Published);
+        Assert.Equal(0, f.Notifications!.Count);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -133,8 +182,9 @@ public sealed partial class ManufacturingPromiseAtomicSaveTests
              new(second.MerchandiseOrderDetailId, staleSecond ? new string('0', 64) : next.Revision, [new(a2.MerchandiseOrderDeliveryScheduleId, new(2026, 12, 3))])]), default);
         Assert.Equal(!staleSecond, result.Success);
         Assert.Equal(!staleSecond, f.Store.Transaction.Committed); Assert.Equal(staleSecond, f.Store.Transaction.RolledBack);
-        Assert.Equal(staleSecond ? 1 : 2, f.Notifications!.Count);
-        Assert.False(f.Notifications.WasCommittedDuringPublish);
+        Assert.Equal(staleSecond ? 0 : 2, f.ExternalNotifications!.Published.Count);
+        Assert.False(f.ExternalNotifications.WasCommittedDuringPublish);
+        Assert.Equal(0, f.Notifications!.Count);
         Assert.Equal(1, f.Store.Begins); Assert.Equal(0, f.Store.NestedBegins);
     }
 

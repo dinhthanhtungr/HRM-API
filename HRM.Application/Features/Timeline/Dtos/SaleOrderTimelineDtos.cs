@@ -44,6 +44,7 @@ public sealed class SaleOrderTimelineCardDto
 
 public sealed class SaleOrderTimelineDetailRowDto
 {
+    public ProductionProgressSummaryDto? ProductionProgress { get; init; }
     public string? CurrentMfgStatus { get; init; }
     public Guid ProductId { get; init; }
     public Guid FormulaId { get; init; }

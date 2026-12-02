@@ -9,6 +9,16 @@ lấy lần giao thực tế mới nhất cùng company còn active. Chip Đạt
 SampleSent; FE hiện “Đã gửi chip”, không đưa VU về Approved hoặc tự hoàn thành.
 Không có Trial đã gửi thì LastDeliveryKind=null, không suy từ kế hoạch/số kg yêu cầu.
 
+Chi tiết VU trả `isCompositionEditable` là điều kiện vòng đời, không thay quyền sửa.
+VU SampleSent chỉ có Trial gửi chip (kg=0) được sửa NVL/định lượng mà giữ nhãn
+Đã gửi chip. Kiểm tra toàn bộ lần gửi active cùng company, không chỉ lần gần nhất:
+đã gửi kg, thiếu dữ liệu loại gửi, Completed hoặc Cancelled vẫn khóa. Không có bằng
+chứng gửi chip thì không mở khóa SampleSent. PUT cập nhật kiểm tra lại lịch sử tại BE;
+FE kết hợp flag với quyền hiện tại và trạng thái list/detail, không suy quyền từ nhãn.
+Giữ Trial và snapshot lúc gửi; lần sửa lưu FormulaVersion mới trong cùng transaction.
+Nếu VU đang là nguồn giá chuẩn đã duyệt, thay NVL vẫn đi qua yêu cầu duyệt giá lại.
+Không đổi schema, không mở khóa đổi Product/mã/tên hay restore VU đã gửi.
+
 Lookup item có thể trả NVL nội bộ -N/-B dự kiến (isProcessingPreview=true). GET không ghi DB;
 chỉ khi lưu VU mới resolve reference sang Product thật, tạo/dùng lại hồ sơ SemiFinished và công thức mặc định.
 Create/update lưu cả bộ dữ liệu và FormulaVersion trong transaction; lỗi rollback. Quyền/scope/khóa công thức giữ nguyên.
@@ -25,8 +35,8 @@ khác rồi gửi Trial tiếp theo. Chỉ cho gửi lại VU từng gửi kg kh
 
 Luồng Formula gắn Sample Request tuân thủ [quy trình mẫu và theo dõi giá](../SampleRequests/docs/workflow/WORKFLOW.md).
 Contract phân nhánh được mô tả tại [legacy/chip/kg](../SampleRequests/docs/workflow/CHIP_SAMPLE_FLOW.md).
-Chip có phản hồi thực sự mở Formula Rework; kg đã gửi luôn khóa thành phần. VU Completed sau chip
-có thể gửi kg đúng điều kiện trên hồ sơ còn mở. UpdatedDate hiện có làm concurrency token, không thêm migration.
+Chip có phản hồi thực sự mở Formula Rework; kg đã gửi luôn khóa thành phần. VU Completed không dùng để gửi lại và yêu cầu gửi mới không mở lại VU đã chốt.
+Khi Sale tạo kế hoạch gửi mới, VU từng gửi trước kế hoạch đó không còn là ứng viên; Lab tạo/nhân bản và xác nhận VU khác. Chip rồi kg trong cùng kế hoạch vẫn dùng được cùng VU. Làm lại Không đạt không có kế hoạch gửi mới giữ cơ chế hiện có. UpdatedDate hiện có làm concurrency token, không thêm migration.
 POST/PUT công thức Draft không tự tạo Trial. Xác nhận công thức và gửi là hai thao tác riêng. Gửi kg hiện hành không chờ khách đồng ý giá;
 hồ sơ cũ giữ nguyên, không bắt xác nhận lại.
 Gửi mẫu dùng Draft phù hợp hoặc tạo Trial tiếp theo, chuyển thẳng WaitingCustomerFeedback;

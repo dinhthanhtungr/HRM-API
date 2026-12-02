@@ -183,6 +183,7 @@ public static class DependencyInjection
         services.AddScoped<HRM.Application.Features.PLM.Manufacturing.Services.Formulas.ManufacturingFormulaInputResolver>();
         services.AddScoped<HRM.Application.Features.PLM.Manufacturing.Services.Adjustments.ManufacturingAdjustmentInputResolver>();
         services.AddScoped<HRM.Application.Features.PLM.Manufacturing.Services.Adjustments.ManufacturingAdjustmentService>();
+        services.AddScoped<HRM.Application.Features.PLM.Manufacturing.Services.Audit.MfgAuditActivityReader>();
         services.AddScoped<HRM.Application.Features.PLM.Manufacturing.Services.Adjustments.ManufacturingAdjustmentDocumentService>();
         services.AddScoped<HRM.Application.Features.PLM.Manufacturing.Services.ColorChips.ManufacturingColorChipService>();
         services.AddScoped<HRM.Application.Features.PLM.Manufacturing.Services.Formulas.ManufacturingFormulaReadService>();

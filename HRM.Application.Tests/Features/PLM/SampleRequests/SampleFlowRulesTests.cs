@@ -550,7 +550,7 @@ public sealed class SampleFlowRulesTests
         formula.Status = "Approved";
         var delivery = SampleFlowStateReader.Build(request, chip, formula, new[] { resend, withdrawn }.Concat(events).ToArray(), true, false);
         Assert.Equal("PrepareChip", delivery.Stage);
-        Assert.Contains("Send", delivery.AllowedActions);
+        Assert.DoesNotContain("Send", delivery.AllowedActions); // A new request needs another VU, not the previously sent chip VU.
         Assert.DoesNotContain("FinalizeChip", delivery.AllowedActions);
         Assert.Empty(SampleFlowStateReader.Build(request, chip, formula, events, false, false).AllowedActions);
         request.Status = "Completed";
@@ -583,7 +583,7 @@ public sealed class SampleFlowRulesTests
     }
 
     [Fact]
-    public void FinalizedChipCanSendKgWithoutPriceAcceptance()
+    public void FinalizedChipCannotBeSentAgainEvenWhenPriceIsAccepted()
     {
         var request = Request(5);
         var formula = Formula(request, "Completed");
@@ -591,13 +591,13 @@ public sealed class SampleFlowRulesTests
         var finalized = Event(request, formula, SampleFlowRules.ChipFinalized, chip);
         var state = SampleFlowStateReader.Build(request, chip, formula, [finalized], true, true, hasApprovedPrice: true);
         Assert.Equal("ReadyToSendSample", state.Stage);
-        Assert.Contains("Send", state.AllowedActions);
+        Assert.DoesNotContain("Send", state.AllowedActions);
         var accepted = Event(request, formula, "CustomerPriceAccepted");
         state = SampleFlowStateReader.Build(request, chip, formula, [accepted, finalized], true, false);
         Assert.Equal("ReadyToSendSample", state.Stage);
-        Assert.Contains("Send", state.AllowedActions);
+        Assert.DoesNotContain("Send", state.AllowedActions);
         accepted.FormulaId = Guid.NewGuid();
-        Assert.Contains("Send", SampleFlowStateReader.Build(request, chip, formula, [accepted, finalized], true, false).AllowedActions);
+        Assert.DoesNotContain("Send", SampleFlowStateReader.Build(request, chip, formula, [accepted, finalized], true, false).AllowedActions);
     }
 
     [Fact]

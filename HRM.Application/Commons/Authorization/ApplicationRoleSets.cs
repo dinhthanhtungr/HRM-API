@@ -2,6 +2,10 @@
 
 public static class ApplicationRoleSets
 {
+    public static class Timeline
+    {
+        public static readonly string[] ProductionProgressViewers = [ApplicationRoles.Developer];
+    }
     public static class DeliverySchedules
     {
         public static readonly string[] RequestEditors = [ApplicationRoles.President, ApplicationRoles.Developer,
@@ -372,6 +376,7 @@ public static class ApplicationRoleSets
     public static class PLM
     {
         public static readonly string[] ProductionExcelImporters = [ApplicationRoles.Developer];
+        public static readonly string[] ManufacturingAuditViewers = [ApplicationRoles.Developer];
         public static readonly string[] ManufacturingPricedExcelExporters = [ApplicationRoles.President, ApplicationRoles.Developer];
         public static readonly string[] SampleWorkLabOperators = [ApplicationRoles.Lab.LabUser, ApplicationRoles.Lab.LabAdmin];
         public static readonly string[] LabStandardReceivers =

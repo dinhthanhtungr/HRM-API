@@ -181,6 +181,9 @@ internal sealed class CreateLabManufacturingFormulaCommandHandler(
             formula.ManufacturingFormulaMaterials.Clear();
             ManufacturingFormulaItemWriter.Replace(formula, r.Items, resolved.Data, preserveLabUpsertBehavior: true);
             await db.ManufacturingFormulas.AddAsync(formula, ct);
+            // Keep the existing two-save sequence under partial unique indexes. Audit already
+            // knows the trusted MFG before the new selection is inserted in the second save.
+            using var auditParent = db.BeginNewManufacturingFormulaAudit(order, formula);
             var open = await db.ProductionSelectVersions.Where(x => x.CompanyId == company && x.MfgProductionOrderId == command.Id && x.ValidTo == null)
                 .ToListAsync(ct);
             foreach (var old in open)

@@ -1,5 +1,9 @@
 # PLM Sale Orders
 
+## Chặn VU thuộc hồ sơ mẫu chưa hoàn thành
+
+Kiểm tra tạo đơn áp dụng cho TP tạo từ 01/11/2026 **hoặc** TP cũ đã có `SampleRequestFollowUpStarted` đúng company/TP. Giữ các nhánh kiểm tra VU đã gửi và VU chốt báo giá không có Trial. TP legacy chưa kích hoạt không bị áp thêm điều kiện mới. Không cập nhật/hủy đơn đã có; không sửa trạng thái hoặc dữ liệu lịch sử. Các kiểm tra quyền, company, ProductId và trạng thái VU giữ nguyên.
+
 ## Theo dõi đơn bán dành cho IMS
 
 `GET /api/v1/plm/sale-orders/tracking` trả danh sách tối đa 25 đơn mỗi trang.

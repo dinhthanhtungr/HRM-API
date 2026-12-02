@@ -30,6 +30,7 @@ internal sealed partial class IqcReader
                 SortDate = receipt.InputDate ?? detail.Voucher.CreatedDate
             };
 
+        if (query.Source == IqcSummarySource.Warehouse) return warehouse;
         var labs = context.LabTests.AsNoTracking().Where(x => x.CompanyId == _companyId);
         // Những bộ lọc đặc thù kho/QC không áp dụng giả cho mẫu test độc lập.
         if (query.VoucherDetailId > 0 || query.QCInputByQCId.HasValue || query.VoucherDetailType.HasValue || query.HasQC == false)
@@ -49,13 +50,13 @@ internal sealed partial class IqcReader
             var to = DateOnly.FromDateTime(query.ToDate.Value);
             labs = labs.Where(x => x.TestDate <= to);
         }
-        var keys = warehouse.Concat(labs.Select(x => new SummarySourceKey
+        var labKeys = labs.Select(x => new SummarySourceKey
         {
             VoucherDetailId = 0,
             LabTestId = x.Id,
             SortDate = x.CreatedDate
-        }));
-        return keys;
+        });
+        return query.Source == IqcSummarySource.LabTest ? labKeys : warehouse.Concat(labKeys);
     }
 
     private async Task<IqcPagedResult<GetSummaryQCInput>> GetCombinedSummaryAsync(QCInputQuery query, CancellationToken ct)

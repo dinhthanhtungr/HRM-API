@@ -42,6 +42,29 @@ public sealed class ProductionOrdersController : ControllerBase
 
     public ProductionOrdersController(ISender sender) => _sender = sender;
 
+    [HttpGet("{id:guid}/audit-history")]
+    public async Task<IActionResult> AuditHistory(Guid id, [FromQuery] int pageNumber = 1,
+        [FromQuery] int pageSize = 25, CancellationToken ct = default)
+    {
+        var result = await _sender.Send(new HRM.Application.Features.PLM.Manufacturing.Queries.GetMfgAuditHistory.GetMfgAuditHistoryQuery(id, pageNumber, pageSize), ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpGet("{id:guid}/audit-activities")]
+    public async Task<IActionResult> AuditActivities(Guid id, [FromQuery] Guid? cursor = null,
+        [FromQuery] int pageSize = 20, [FromQuery] string filter = "all", CancellationToken ct = default)
+    {
+        var result = await _sender.Send(new HRM.Application.Features.PLM.Manufacturing.Queries.GetMfgAuditActivities.GetMfgAuditActivitiesQuery(id, cursor, pageSize, filter), ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
+    [HttpGet("{id:guid}/audit-activities/{activityId:guid}")]
+    public async Task<IActionResult> AuditActivity(Guid id, Guid activityId, CancellationToken ct)
+    {
+        var result = await _sender.Send(new HRM.Application.Features.PLM.Manufacturing.Queries.GetMfgAuditActivity.GetMfgAuditActivityQuery(id, activityId), ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     /// <summary>Bổ sung color_name đang NULL từ Product.ColourName; dryRun=true chỉ xem trước.</summary>
     [HttpPost("fill-colour-names")]
     [Authorize(Policy = HRM.Application.Commons.Authorization.PLM.PlmPolicies.EditProductTechnicalInfo)]

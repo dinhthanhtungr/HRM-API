@@ -23,6 +23,11 @@ Mỗi item gồm `orderId`, `externalId`, `productId`, `productNameSnapshot` đ�
 Ví dụ: `{ "orderId": "...", "externalId": "MFG261100001", "productId": "...", "productNameSnapshot": "HẠT MÀU ĐỎ", "proposedColourName": "Red" }`.
 
 Đọc keyset 250 dòng/lượt theo ID; khi ghi recheck target NULL, company/active,
-ProductId và màu nguồn. Cập nhật `UpdatedBy`/`UpdatedDate` và EventLog cùng transaction;
-lỗi ghi/audit rollback toàn bộ. Chạy lại bỏ qua các dòng đã có màu.
+ProductId và màu nguồn. Cập nhật `UpdatedBy`/`UpdatedDate`, EventLog và MfgAuditLogs
+cùng transaction. Audit ghi đúng NULL → màu đã áp dụng, ID/tài khoản người lưu,
+giờ UTC do BE ghi và CorrelationId chung cho request bulk. Chỉ affected > 0 mới
+tạo audit; preview, dòng xung đột và chạy lại không tạo audit thừa. Lỗi ghi audit
+hoặc EventLog rollback toàn bộ, gồm các trang đã lưu trước đó. Không đổi trạng
+thái MFG. Request retry dùng DbContext mới. Không thêm schema; bảng audit theo
+[contract audit MFG](../../MFG-AUDIT.md) phải có trước khi chạy API mới.
 GET danh sách MFG/tìm kiếm đang dùng snapshot này sẽ thấy màu sau khi dữ liệu được tải lại.

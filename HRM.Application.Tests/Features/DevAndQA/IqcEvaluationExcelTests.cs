@@ -41,7 +41,7 @@ public sealed class IqcEvaluationExcelTests
         IqcEvaluationDto Eval(params EvaluationResultDto[] rows) => new(Guid.NewGuid(), Guid.NewGuid(), null, null, null, null, rows);
         var current = Eval(Row(a, "Độ ẩm", "Moisture", "0", 1), Row(b, "Tỷ trọng", null, null, 2));
         var old = Eval(Row(b, "Tỷ trọng", "Density", "1.25", 1), Row(a, "Độ ẩm", "Moisture", "0.15", 2));
-        var content = renderer.Render([new(new(2026, 10, 8), "MAT", "Material", "LOT1", current),
+        var content = renderer.Render([new(new(2026, 10, 8), "MAT", "Material", "LOT1", current, 12.5m, "kg"),
             new(new(2026, 10, 7), "MAT", "Material", null, old)]);
         using var workbook = new XLWorkbook(new MemoryStream(content));
         var sheet = workbook.Worksheet(1);
@@ -60,6 +60,7 @@ public sealed class IqcEvaluationExcelTests
         Assert.Equal(XLColor.Yellow, sheet.Cell(1, 5).Style.Fill.BackgroundColor);
         Assert.Equal(XLBorderStyleValues.Thin, sheet.Cell(3, 5).Style.Border.BottomBorder);
         Assert.Contains("08.10.2026", sheet.Cell(1, 5).GetString());
+        Assert.Contains("12.5 kg", sheet.Cell(1, 5).GetString());
         Assert.DoesNotContain(workbook.Worksheets.SelectMany(x => x.CellsUsed()), c => c.HasFormula);
     }
     private static string FindRoot()

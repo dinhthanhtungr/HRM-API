@@ -347,6 +347,19 @@ internal sealed class PatchSampleRequestCommandHandler
             return OperationResult<Guid>.Fail("Sample request was changed by another user. Please reload before saving.");
         }
 
+        if (SampleRequestResinCode.IsRequired(originalStatus, _currentUser.IsInRole(ApplicationRoles.Sales.SaleUser)) &&
+            (ShouldPatchProduct(request) || (!changesLabProgress && request.Status is null) || request.ProductId.HasValue))
+        {
+            var targetProductId = request.ProductId is { } id && id != Guid.Empty ? id : sampleRequest.ProductId;
+            var effectiveCode = clearFields.Contains("product.code") ? null : request.ProductCode ??
+                await _dbContext.Products.AsNoTracking()
+                    .Where(p => p.CompanyId == companyId.Value && p.ProductId == targetProductId && p.IsActive)
+                    .Select(p => p.Code)
+                    .FirstOrDefaultAsync(cancellationToken);
+            if (!SampleRequestResinCode.IsValid(effectiveCode))
+                return OperationResult<Guid>.Fail(SampleRequestResinCode.Error);
+        }
+
         if (request.CustomerId.HasValue)
         {
             PatchHelper.SetGuidIfValid(

@@ -239,6 +239,15 @@ API PO hiển thị `PurchaseOrderDetail.RealQuantity` đã lưu bởi IQC và t
 
 ## Excel
 
+### Nguồn summary và Smart Input
+
+GET summary `/api/v1/dev-and-qa/iqc` nhận `source=Warehouse` (IQC kho) hoặc `source=LabTest` (mẫu độc lập).
+Bỏ source giữ tương thích: includeLabTests=true ghép hai nguồn, false/bỏ chỉ nguồn kho như legacy.
+Source tường minh ưu tiên hơn includeLabTests; enum 1=Warehouse, 2=LabTest, giá trị khác bị validation từ chối.
+Nguồn áp dụng trước count/paging và cả Smart Input (suggestionKeyword/searchSelections), company scope giữ nguyên.
+Chỉ LabTest không chạy nhánh metadata kho; chỉ Warehouse không ghép LabTest. Các bộ lọc ngày/status/ID khác giữ semantics cũ.
+IMS luôn bị ép Warehouse phía server, kể cả gửi source=LabTest. Không thêm permission/entity/migration.
+
 Sheet `QCInput` giữ 12 cột và layout nguồn. Cột “Khối lượng giao hàng” và “Khối lượng thực nhận” **đều dùng QtyKg thực nhận** như helper nguồn, không dùng `DeliveryQuantityKg`. Ngày kiểm lấy ngày tạo QC; cột Ngày nhập lấy ngày ledger mới nhất của dòng phiếu. ResultText ưu tiên quyết định QC (Special/Pass/Fail/Waiter), sau đó fallback bool IsSuccessQuality; khi không QC để trống.
 
 Sheet `BaoCao` giữ hai nhóm thống kê: category và trạng thái detail. Số mã là distinct ExternalId không trắng trong từng nhóm; khối lượng cộng mọi dòng; tỷ lệ theo số mã của nhóm/tổng số mã nhóm, làm tròn 1 chữ số bằng Math.Round mặc định. Category trim và uppercase, trống thành `KHÁC`. Trạng thái luôn có bốn dòng theo thứ tự HÀNG ĐẠT/HÀNG LỖI/CHỜ QC/CHẤP NHẬN ĐẶC BIỆT; nhóm không có dữ liệu có 0. Dòng tổng tỷ lệ vẫn ghi 100 kể cả dataset rỗng như helper nguồn.
@@ -298,6 +307,20 @@ Danh mục phương pháp đo, template IQC/COA và cấu hình đã lưu trên 
 Không tạo evaluation khi chỉ mở màn hình. Lưu chung QC/kết quả do IqcWriter giữ transaction; service stage không lock/Save/Commit riêng. Scope, capability và request contract giữ nguyên; xem API.md của Shared/Evaluations.
 
 ## Xuất Excel kết quả tiêu chuẩn
+
+### Xuất các mẫu đang so sánh
+
+`POST /api/v1/dev-and-qa/iqc/comparisons/export-excel` nhận
+`{"samples":[{"source":"Warehouse","id":"7"},{"source":"LabTest","id":"UUID"}]}`.
+Từ 1–6 nguồn/ID duy nhất, thứ tự request là thứ tự cột; không nhận tên/cấu hình/giá trị từ client.
+Authorize + ViewIqc + company hiện tại; LabTest dùng BasicLabTestService.Detail, IQC dùng service đọc snapshot.
+Mẫu ngoài company/missing trả 404, sai quyền 403, selection sai/trùng 400, chưa có kết quả đã lưu 409;
+lỗi dùng wrapper OperationResult, thành công trả XLSX attachment. Không bỏ qua mẫu lỗi để xuất file thiếu cột.
+Chỉ đọc dữ liệu, không tự tạo QC/test hoặc lưu draft. Request giới hạn 8KB; không thêm entity/migration.
+Renderer IQC dùng chung, logo VietAus, hai cột tên Việt/Anh, đơn vị/phương pháp, union chỉ tiêu ghép theo ID;
+thiếu kết quả hiện “—”, snapshot khác giữ thông tin khác biệt. Header có ngày QC/test, mã ẩn NVL_, tên, lot,
+khối lượng/đơn vị nếu có. Endpoint export IQC hiện tại giữ nguyên contract/layout khi không truyền weight.
+
 
 GET `/api/v1/dev-and-qa/iqc/{voucherDetailId}/evaluation/export-excel?pageNumber=1&pageSize=3` trả file XLSX, yêu cầu authenticated/ViewIqc và company scope. PageSize từ 1 đến 50; PageNumber từ 1. Xuất phiếu hiện tại trước, tiếp theo là một trang lịch sử gần nhất theo đúng semantics API history cùng ProductCode. Chỉ xuất snapshot đã lưu, không xuất preview hoặc dữ liệu chưa submit; chưa có đánh giá/dòng đã lưu trả 409. Ngoài company trả 404. Không có lịch sử vẫn xuất cột hiện tại.
 

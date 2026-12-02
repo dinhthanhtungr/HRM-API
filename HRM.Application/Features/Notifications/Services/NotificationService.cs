@@ -103,7 +103,7 @@ internal sealed partial class NotificationService : INotificationService, IInter
             c.InternalConversationId == request.ConversationId && c.CompanyId == companyId && c.IsActive &&
             (!isPrivateArea || _dbContext.InternalConversations.Any(parent => parent.InternalConversationId == c.RelatedId &&
                 parent.CompanyId == companyId && parent.IsActive)), cancellationToken);
-        var developerEmployeeIds = validObserverScope && !personalReminder
+        var developerEmployeeIds = validObserverScope && !personalReminder && request.Topic != TopicNotifications.SampleRequestSaleFeedbackDue
             ? await ResolveActiveDeveloperEmployeeIdsAsync(companyId, cancellationToken) : [];
         if (request.Topic is TopicNotifications.SampleRequestCustomerPriceFeedbackRecorded or TopicNotifications.SampleRequestReferencePriceAvailable)
             developerEmployeeIds = await _areas.PricingCapableEmployeesAsync(companyId, developerEmployeeIds, cancellationToken);

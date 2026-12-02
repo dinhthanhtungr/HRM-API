@@ -20,7 +20,7 @@ namespace HRM.Application.Tests.Features.PLM.SampleRequests;
 public sealed class SampleDeliveryEligibilityPostgresTests(IsolatedGroupStoragePostgres postgres) : IClassFixture<IsolatedGroupStoragePostgres>
 {
     [PostgresGroupStorageFact]
-    public async Task ChipSentFormulaCanLeadDraftAndCompletedOptionsWithoutApprovingDraftOrResendingKg()
+    public async Task ChipSentFormulaCanLeadDraftButCompletedOptionsRemainImmutable()
     {
         await using var connection = await postgres.OpenAsync();
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options);
@@ -52,7 +52,8 @@ public sealed class SampleDeliveryEligibilityPostgresTests(IsolatedGroupStorageP
         var permissions = new CurrentUserPermissionService(lab); var visibility = Visibility.Create(lab);
         var get = new GetSampleDeliveriesQueryHandler(db, lab, permissions, visibility);
         var available = (await get.Handle(new(request.SampleRequestId, true), default))!;
-        Assert.Equal(3, available.Candidates.Count);
+        Assert.Equal(2, available.Candidates.Count);
+        Assert.DoesNotContain(available.Candidates, c => c.FormulaId == formulas[2].FormulaId);
         Assert.False(available.Candidates.Single(c => c.Status == "Draft").Confirmed);
         var send = new SendSampleOptionsCommandHandler(db, db, lab, permissions, visibility, new Clock(), new FormulaVersionService(db, new KeyedMutationLock<Guid>()));
         var command = new SendSampleOptionsCommand { SampleRequestId = request.SampleRequestId, BatchId = Guid.NewGuid(),
@@ -62,9 +63,14 @@ public sealed class SampleDeliveryEligibilityPostgresTests(IsolatedGroupStorageP
         Assert.Contains("primary sample", draftOnly.Message);
         Assert.Single(await db.SampleRequestSampleTrials.ToArrayAsync());
         command.Options = formulas.Select(f => new SendSampleOption(f.FormulaId, 1, date)).ToArray();
+        Assert.False((await send.Handle(command, default)).Success);
+        db.ChangeTracker.Clear();
+        Assert.Equal("Completed", (await db.Formulas.SingleAsync(f => f.FormulaId == formulas[2].FormulaId)).Status);
+        Assert.Single(await db.SampleRequestSampleTrials.ToArrayAsync());
+        command.Options = formulas.Take(2).Select(f => new SendSampleOption(f.FormulaId, 1, date)).ToArray();
         var sent = await send.Handle(command, default);
         Assert.True(sent.Success, sent.Message); db.ChangeTracker.Clear();
-        Assert.Equal(4, await db.SampleRequestSampleTrials.CountAsync());
+        Assert.Equal(3, await db.SampleRequestSampleTrials.CountAsync());
         Assert.Equal(0, await db.SampleRequestWorkflowEvents.CountAsync(e => e.EventType == SampleRequestWorkflowEvents.FormulaConfirmed));
         Assert.Equal("SampleSent", (await db.Formulas.SingleAsync(f => f.FormulaId == formulas[1].FormulaId)).Status);
         Assert.Equal(SampleTrialStatus.WaitingCustomerFeedback, (await db.SampleRequestSampleTrials.SingleAsync(t => t.SampleRequestSampleTrialId == chip.SampleRequestSampleTrialId)).Status);

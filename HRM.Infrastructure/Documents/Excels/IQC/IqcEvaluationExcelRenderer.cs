@@ -25,7 +25,7 @@ public sealed class IqcEvaluationExcelRenderer(IOptions<PdfOptions> options, IHo
         sheet.Column(2).Width = 30;
         sheet.Column(3).Width = 10;
         sheet.Column(4).Width = 24;
-        sheet.Row(1).Height = 62;
+        sheet.Row(1).Height = columns.Any(x => x.Weight.HasValue) ? 100 : 62;
         sheet.Row(2).Height = 24;
         sheet.Range(1, 1, 1, 4).Merge();
         var configured = options.Value.Quotation.LogoPath;
@@ -45,7 +45,9 @@ public sealed class IqcEvaluationExcelRenderer(IOptions<PdfOptions> options, IHo
             sheet.Column(col).Width = 29;
             sheet.Cell(1, col).Value = string.Join("\n", new[] {
                 data.QCCreatedDate.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture),
-                data.ProductCode, data.ProductName, data.LotNumber }.Where(x => !string.IsNullOrWhiteSpace(x)));
+                data.ProductCode, data.ProductName, data.LotNumber,
+                data.Weight.HasValue ? $"{data.Weight.Value.ToString("0.######", CultureInfo.InvariantCulture)} {data.Unit}".Trim() : null
+            }.Where(x => !string.IsNullOrWhiteSpace(x)));
             sheet.Cell(1, col).Style.Fill.BackgroundColor = XLColor.Yellow;
             sheet.Cell(1, col).Style.Font.Bold = true;
             sheet.Cell(1, col).Style.Alignment.WrapText = true;

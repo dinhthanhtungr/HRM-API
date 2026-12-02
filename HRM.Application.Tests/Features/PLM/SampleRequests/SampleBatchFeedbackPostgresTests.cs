@@ -21,7 +21,8 @@ public sealed class SampleBatchFeedbackPostgresTests(IsolatedGroupStoragePostgre
     [PostgresGroupStorageFact]
     public Task OneSaveIsAtomicReplaySafeAndOnlyAcceptedFeedbackCompletes() => CheckAsync(postgres, true);
 
-    internal static async Task CheckAsync(IsolatedGroupStoragePostgres postgres, bool accept, bool followUpOnly = false)
+    internal static async Task CheckAsync(IsolatedGroupStoragePostgres postgres, bool accept, bool followUpOnly = false, bool requirePrice = false,
+        SampleTrialStatus pendingStatus = SampleTrialStatus.SampleSent)
     {
         await using var connection = await postgres.OpenAsync();
         await using var db = new ApplicationDbContext(new DbContextOptionsBuilder<ApplicationDbContext>().UseNpgsql(connection).Options);
@@ -39,9 +40,21 @@ public sealed class SampleBatchFeedbackPostgresTests(IsolatedGroupStoragePostgre
         db.Products.Add(new Product { ProductId = parent.ProductId, CompanyId = company, IsActive = true, Name = "Test" });
         db.Employees.Add(new Employee { EmployeeId = sale.EmployeeId.Value, CompanyId = company, IsActive = true });
         db.SampleRequests.Add(parent);
+        if (requirePrice)
+        {
+            parent.CreatedDate = new(2026, 10, 31);
+            parent.InfoType = "Quotation";
+            db.SampleRequestWorkflowEvents.Add(new() { Id = Guid.NewGuid(), CompanyId = company, SampleRequestId = parent.SampleRequestId,
+                EventType = HRM.Application.Features.PLM.SampleRequests.Services.Workflow.SampleFollowUpRules.Started, RecordedAt = date });
+        }
         var trials = SampleDeliveryOptionsTests.Trials();
         foreach (var trial in trials)
         {
+            if (followUpOnly)
+            {
+                trial.Status = pendingStatus;
+                if (pendingStatus == SampleTrialStatus.WaitingCustomerFeedback) trial.CustomerReplyStatus = "WAITING";
+            }
             trial.SampleRequestId = parent.SampleRequestId; trial.CreatedDate = date; trial.UpdatedDate = date;
             db.Formulas.Add(new Formula { FormulaId = trial.FormulaId!.Value, CompanyId = company, ProductId = parent.ProductId,
                 ExternalId = "VU_BATCH_" + trial.TrialNo, Name = "F00" + trial.TrialNo, Status = "SampleSent", IsActive = true, UpdatedDate = date });
@@ -67,14 +80,21 @@ public sealed class SampleBatchFeedbackPostgresTests(IsolatedGroupStoragePostgre
             first.Note = "Contacted customer; still waiting";
             var followUp = new RecordSampleBatchFeedbackCommand { SampleRequestId = parent.SampleRequestId, BatchId = batchId,
                 OperationId = Guid.NewGuid(), ExpectedRequestUpdatedDate = date, Options = [first] };
+            foreach (var deniedActor in new[] { new Actor(company, sale.EmployeeId!.Value, "LabUser"),
+                new Actor(Guid.NewGuid(), sale.EmployeeId!.Value, "SaleUser") })
+            {
+                var denied = new RecordSampleBatchFeedbackCommandHandler(db, deniedActor, new CurrentUserPermissionService(deniedActor),
+                    Visibility.Create(deniedActor), FeedbackSender.Create(single), new Clock(), new(db));
+                Assert.False((await denied.Handle(followUp, default)).Success);
+            }
             var result = await handler.Handle(followUp, default);
             Assert.True(result.Success, result.Message);
             db.ChangeTracker.Clear();
             Assert.True((await handler.Handle(followUp, default)).Success);
             Assert.All(await db.SampleRequestSampleTrials.ToListAsync(), t => {
-                Assert.Equal(SampleTrialStatus.SampleSent, t.Status);
+                Assert.Equal(pendingStatus, t.Status);
                 Assert.Null(t.CustomerReplyDate);
-                Assert.Null(t.CustomerReplyStatus);
+                Assert.Equal(pendingStatus == SampleTrialStatus.WaitingCustomerFeedback ? "WAITING" : null, t.CustomerReplyStatus);
             });
             Assert.Equal("SampleSent", (await db.SampleRequests.SingleAsync()).Status);
             Assert.All(await db.Formulas.ToListAsync(), f => Assert.Equal("SampleSent", f.Status));
@@ -110,6 +130,16 @@ public sealed class SampleBatchFeedbackPostgresTests(IsolatedGroupStoragePostgre
             Assert.Equal(SampleTrialStatus.Failed, answered.Status);
             Assert.Equal(first.ReplyDate, answered.CustomerReplyDate);
             Assert.Equal(2, await db.SampleRequestWorkflowEvents.CountAsync(e => e.EventType == SampleDeliveryRules.OptionFollowUp));
+            first.Unanswered = true; first.OperationId = Guid.NewGuid(); first.Note = "Cannot clear a recorded result";
+            first.ExpectedRequestUpdatedDate = (await db.SampleRequests.SingleAsync()).UpdatedDate;
+            first.ExpectedTrialUpdatedDate = answered.UpdatedDate;
+            followUp.OperationId = Guid.NewGuid(); followUp.ExpectedRequestUpdatedDate = first.ExpectedRequestUpdatedDate;
+            Assert.False((await handler.Handle(followUp, default)).Success);
+            db.ChangeTracker.Clear();
+            var preserved = await db.SampleRequestSampleTrials.SingleAsync(t => t.SampleRequestSampleTrialId == first.TrialId);
+            Assert.Equal(SampleTrialStatus.Failed, preserved.Status);
+            Assert.Equal(first.ReplyDate, preserved.CustomerReplyDate);
+            Assert.Equal(2, await db.SampleRequestWorkflowEvents.CountAsync(e => e.EventType == SampleDeliveryRules.OptionFollowUp));
             return;
         }
         second.ReplyDate = new(2026, 11, 1); // A late-row validation failure must roll back the successful first row.
@@ -126,6 +156,26 @@ public sealed class SampleBatchFeedbackPostgresTests(IsolatedGroupStoragePostgre
         var saved = await handler.Handle(command, default);
         Assert.True(saved.Success, saved.Message); db.ChangeTracker.Clear();
         var stored = await db.SampleRequestSampleTrials.OrderBy(t => t.TrialNo).ToArrayAsync();
+        if (requirePrice)
+        {
+            var pending = await db.SampleRequests.SingleAsync();
+            Assert.Equal("SampleSent", pending.Status);
+            Assert.Equal(SampleTrialStatus.Approved, stored[0].Status);
+            Assert.NotNull(stored[0].CustomerReplyDate);
+            Assert.False(await db.Formulas.AnyAsync(f => f.IsSelect));
+            Assert.Equal("SampleSent", (await db.Formulas.SingleAsync(f => f.FormulaId == stored[0].FormulaId)).Status);
+            var orders = new HRM.Application.Features.PLM.SaleOrders.Commands.CreateSaleOrder.Services.SaleOrderCreationService(db, null!, null!, null!, null!, null!);
+            Assert.Contains(stored[0].FormulaId!.Value, await orders.LoadUnfinishedWorkflowFormulaIdsAsync(company, [stored[0].FormulaId!.Value], default));
+            db.SampleRequestWorkflowEvents.Add(new() { Id = Guid.NewGuid(), CompanyId = company, SampleRequestId = pending.SampleRequestId,
+                EventType = SampleRequestWorkflowEvents.PriceAccepted, RecordedAt = date.AddDays(3), FormulaId = stored[0].FormulaId });
+            await db.SaveChangesAsync();
+            Assert.True(await new SampleDeliveryCompletion(db).ApplyAsync(pending, stored[0], sale.EmployeeId!.Value, date.AddDays(3), default));
+            await db.SaveChangesAsync();
+            Assert.Equal("Completed", pending.Status);
+            Assert.Equal(stored[0].FormulaId, pending.FormulaId);
+            Assert.Empty(await orders.LoadUnfinishedWorkflowFormulaIdsAsync(company, [stored[0].FormulaId!.Value], default));
+            return;
+        }
         if (!accept)
         {
             Assert.All(stored, t => Assert.Equal(SampleTrialStatus.Failed, t.Status));
@@ -197,6 +247,19 @@ public sealed class SampleUnansweredFollowUpPostgresTests(IsolatedGroupStoragePo
 {
     [PostgresGroupStorageFact]
     public Task FollowUpKeepsTrialsPendingAndPreservesHistory() => SampleBatchFeedbackPostgresTests.CheckAsync(postgres, true, true);
+}
+
+public sealed class SampleWaitingFeedbackFollowUpPostgresTests(IsolatedGroupStoragePostgres postgres) : IClassFixture<IsolatedGroupStoragePostgres>
+{
+    [PostgresGroupStorageFact]
+    public Task WaitingCustomerFeedbackKeepsPendingStateAndOldResults() => SampleBatchFeedbackPostgresTests.CheckAsync(postgres, true, true,
+        pendingStatus: SampleTrialStatus.WaitingCustomerFeedback);
+}
+
+public sealed class SampleBatchPriceGatePostgresTests(IsolatedGroupStoragePostgres postgres) : IClassFixture<IsolatedGroupStoragePostgres>
+{
+    [PostgresGroupStorageFact]
+    public Task ActivatedLegacySampleAcceptanceWaitsForPriceAndBlocksOrders() => SampleBatchFeedbackPostgresTests.CheckAsync(postgres, true, requirePrice: true);
 }
 
 public sealed class SampleFailedBatchFeedbackPostgresTests(IsolatedGroupStoragePostgres postgres) : IClassFixture<IsolatedGroupStoragePostgres>

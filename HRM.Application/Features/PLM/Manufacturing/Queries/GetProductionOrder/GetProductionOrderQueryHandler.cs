@@ -106,6 +106,14 @@ internal sealed class GetProductionOrderQueryHandler(
             .Select(s => new ProductionRequestedDeliveryDto(s.MerchandiseOrderDeliveryScheduleId, s.RequestedDate, s.Quantity,
                 s.MerchandiseOrderDetailId, s.PromisedDate))
             .ToArrayAsync(ct);
+        if (dto.RequestedDeliverySchedules.Length > 1)
+        {
+            var splitDetails = dto.RequestedDeliverySchedules.GroupBy(row => row.MerchandiseOrderDetailId)
+                .Where(group => group.Count() > 1).Select(group => group.Key).ToHashSet();
+            dto.RequestedDeliverySchedules = dto.RequestedDeliverySchedules
+                .Select(row => row with { PromisedDate = row.PromisedDate
+                    ?? (splitDetails.Contains(row.MerchandiseOrderDetailId) ? dto.ExpectedDate : null) }).ToArray();
+        }
 
         if (await selections.CountAsync(s => s.MfgProductionOrderId == request.Id, ct) > 1)
         {

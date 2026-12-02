@@ -315,6 +315,23 @@ internal sealed partial class SendSampleRequestMessageCommandHandler
                 .ContainsAsync(currentEmployeeId.Value, cancellationToken))
             return OperationResult<SendInternalMessageResultDto>.Fail("This product is outside your communication scope.");
         var eligible = await _areas.Recipients(sampleRequest.CompanyId, areaCode, conversation.InternalConversationId).ToHashSetAsync(cancellationToken);
+        if (trustedWorkflowPublication && workflowEvent?.EventType == SampleRequestWorkflowEvents.LabDeclined)
+        {
+            var reviewers = await _dbContext.Employees.AsNoTracking()
+                .Where(e => e.CompanyId == sampleRequest.CompanyId && e.IsActive &&
+                    e.FullName == "Nguyễn Đức Hoàng Duy" && eligible.Contains(e.EmployeeId))
+                .Select(e => new InternalMailMention(e.EmployeeId, e.FullName)).Take(2).ToArrayAsync(cancellationToken);
+            var reviewLine = "Ban giám đốc cần xem xét.";
+            if (reviewers.Length == 1)
+            {
+                mentions = reviewers;
+                mentionedIds = reviewers.Select(e => e.EmployeeId).ToArray();
+                targetUserIds.UnionWith(mentionedIds);
+                reviewLine += $" @{reviewers[0].DisplayName}";
+            }
+            notificationAudience = notificationAudience.Append(sampleRequest.ManagerBy).Distinct().ToArray();
+            message += $"\n{reviewLine}";
+        }
         targetUserIds.IntersectWith(eligible);
         silentWatcherIds = silentWatcherIds.Where(eligible.Contains).ToArray();
         var participantIds = targetUserIds

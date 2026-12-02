@@ -32,7 +32,7 @@ public sealed partial class ManufacturingPromiseAtomicSaveTests
         Assert.Equal(!finalSaveFails, result.Success);
         Assert.Equal(!finalSaveFails, f.Store.Transaction.Committed);
         Assert.Equal(finalSaveFails, f.Store.Transaction.RolledBack);
-        Assert.Equal(1, f.Notifications!.Count);
+        Assert.Equal(finalSaveFails ? 0 : 1, f.Notifications!.Count);
         Assert.False(f.Notifications.WasCommittedDuringPublish);
     }
 
@@ -188,6 +188,8 @@ public sealed partial class ManufacturingPromiseAtomicSaveTests
         public MerchandiseOrderDetail Detail { get; }
         public MerchandiseOrderDeliverySchedule A { get; }
         public NotificationIntent? Notifications { get; }
+        public NotifyPromisedDeliveryTests.CapturePort? ExternalNotifications { get; set; }
+        public NotifyPromisedDeliveryTests.CapturePort? CommonNotifications { get; set; }
         public Fixture(bool notify = false)
         {
             var combined = DispatchProxy.Create<ICombined, Store>(); Store = (Store)(object)combined;

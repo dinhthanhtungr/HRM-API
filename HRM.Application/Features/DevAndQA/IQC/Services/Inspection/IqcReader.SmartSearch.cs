@@ -93,7 +93,7 @@ internal sealed partial class IqcReader
         RequestTiming.FinishStep("iqc_count", ref step);
         var pageNumber = Math.Max(1, request.PageNumber);
         var pageSize = request.PageSize <= 0 ? 20 : Math.Min(100, request.PageSize);
-        var ordered = request.IncludeLabTests ? rows.OrderByDescending(x => x.SortDate).ThenByDescending(x => x.VoucherDetailId).ThenByDescending(x => x.LabTestId)
+        var ordered = request.IncludesLabTests ? rows.OrderByDescending(x => x.SortDate).ThenByDescending(x => x.VoucherDetailId).ThenByDescending(x => x.LabTestId)
             : rows.OrderByDescending(x => x.VoucherDetailId);
         var page = await ordered.Skip((pageNumber - 1) * pageSize).Take(pageSize)
             .Select(x => new SummarySourceKey { VoucherDetailId = x.VoucherDetailId, LabTestId = x.LabTestId, SortDate = x.SortDate }).ToListAsync(ct);
@@ -113,14 +113,15 @@ internal sealed partial class IqcReader
                 SortDate = x.InputDate ?? WarehouseVoucherDetails.Where(d => d.VoucherDetailId == x.VoucherDetailId)
                     .Select(d => d.Voucher.CreatedDate).FirstOrDefault()
             });
-        if (!request.IncludeLabTests) return warehouse;
+        if (!request.IncludesLabTests) return warehouse;
         var labs = context.LabTests.AsNoTracking().Where(x => x.CompanyId == _companyId);
         if (request.VoucherDetailId > 0 || request.QCInputByQCId.HasValue || request.VoucherDetailType.HasValue || request.HasQC == false)
             labs = labs.Where(_ => false);
         if (request.FromDate.HasValue) { var from = DateOnly.FromDateTime(request.FromDate.Value); labs = labs.Where(x => x.TestDate >= from); }
         if (request.ToDate.HasValue) { var to = DateOnly.FromDateTime(request.ToDate.Value); labs = labs.Where(x => x.TestDate <= to); }
-        return warehouse.Concat(labs.Select(x => new SmartRow { VoucherDetailId = 0, LabTestId = x.Id, Code = x.Code,
-            Name = x.SampleName, LotNumber = x.BatchNumber ?? "", SortDate = x.CreatedDate }));
+        var labRows = labs.Select(x => new SmartRow { VoucherDetailId = 0, LabTestId = x.Id, Code = x.Code,
+            Name = x.SampleName, LotNumber = x.BatchNumber ?? "", SortDate = x.CreatedDate });
+        return request.Source == IqcSummarySource.LabTest ? labRows : warehouse.Concat(labRows);
     }
 
     private IQueryable<SmartRow> BuildSmartWarehouseMetadata(IQueryable<long> ids)

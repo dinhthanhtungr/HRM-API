@@ -7,6 +7,9 @@ using HRM.Application.Features.CRM.CustomerCare.Services;
 using HRM.Application.Features.Notifications.Dtos;
 using HRM.Application.Features.Notifications.Services;
 using HRM.Application.Features.PLM.Manufacturing.Commands.NotifyPromisedDelivery;
+using HRM.Application.Abstractions.Persistence.PLM.DeliverySchedules;
+using HRM.Application.Features.PLM.SaleOrders.DeliverySchedules;
+using Microsoft.Extensions.Options;
 using HRM.Application.Tests.Features.PLM.ProductionOrders;
 using HRM.Domain.Entities.HrSchema;
 using HRM.Domain.Entities.ManufacturingSchema;
@@ -17,6 +20,7 @@ namespace HRM.Application.Tests.Features.PLM.Manufacturing;
 
 public sealed class NotifyPromisedDeliveryTests
 {
+    public interface INotifyContext : IManufacturingDbContext, IDeliveryScheduleDbContext { }
     [Theory]
     [InlineData(0)]
     [InlineData(15)]
@@ -166,7 +170,8 @@ public sealed class NotifyPromisedDeliveryTests
         public NotifyPromisedDeliveryCommand Request => new() { ExternalId = " MFG_TEST ", PromisedDeliveryDate = new(2026, 10, 20) };
         public Fixture()
         {
-            (Db, Store) = ProductionOrderTestStore.CreateContext<IManufacturingDbContext>();
+            var context = ProductionOrderTestStore.CreateContext<INotifyContext>();
+            Db = context.Db; Store = context.Store;
             Order = new() { MfgProductionOrderId = Guid.NewGuid(), CompanyId = User.CompanyId!.Value, ExternalId = "MFG_TEST", IsActive = true, ExpectedDate = new(2026, 10, 19) };
             Store.Seed(nameof(Db.MfgProductionOrders), Order);
             Store.Seed(nameof(Db.Employees), Employee(Sale));
@@ -176,7 +181,10 @@ public sealed class NotifyPromisedDeliveryTests
             var groups = DispatchProxy.Create<ISaleGroupRecipientResolver, CapturePort>();
             GroupCapture = (CapturePort)(object)groups;
             GroupCapture.Leader = Leader;
-            Handler = new(Db, User, Permissions, new HRM.Application.Features.PLM.Manufacturing.Services.Notifications.PromisedDeliveryNotifier(Db, User, groups, notifications));
+            var scheduleDb = (IDeliveryScheduleDbContext)Db;
+            var options = Options.Create(new DeliveryScheduleOptions());
+            var schedules = new DeliveryScheduleService(scheduleDb, User, Permissions, null!, null!, options, new(scheduleDb, options));
+            Handler = new(Db, User, Permissions, new HRM.Application.Features.PLM.Manufacturing.Services.Notifications.PromisedDeliveryNotifier(Db, User, groups, notifications), schedules);
         }
         public Employee Employee(Guid id) => new() { EmployeeId = id, CompanyId = User.CompanyId!.Value, IsActive = true };
         public MfgOrderPO Link(Guid sale, bool active = true, bool foreign = false) => new()
@@ -195,6 +203,8 @@ public sealed class NotifyPromisedDeliveryTests
         public Guid NotificationId { get; } = Guid.NewGuid();
         public Guid Leader { get; set; }
         public bool ThrowOnPublish { get; set; }
+        public Func<bool>? IsCommitted { get; set; }
+        public bool WasCommittedDuringPublish { get; private set; }
         public List<Guid> Sales { get; } = [];
         public List<PublishNotificationRequest> Published { get; } = [];
         protected override object? Invoke(MethodInfo? method, object?[]? args)
@@ -202,6 +212,7 @@ public sealed class NotifyPromisedDeliveryTests
             if (method!.Name == nameof(INotificationService.PublishAsync))
             {
                 if (ThrowOnPublish) throw new InvalidOperationException("Synthetic publish failure");
+                WasCommittedDuringPublish = IsCommitted?.Invoke() ?? false;
                 Published.Add((PublishNotificationRequest)args![0]!); return Task.FromResult(NotificationId);
             }
             if (method.Name == nameof(ISaleGroupRecipientResolver.ResolveSaleGroupLeaderIdsAsync))

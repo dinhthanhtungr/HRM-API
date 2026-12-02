@@ -10,6 +10,9 @@ namespace HRM.Application.Abstractions.Persistence.PLM.Manufacturing;
 /// <summary>Persistence cho module MFG; caller sở hữu transaction, không phụ thuộc Infrastructure.</summary>
 public interface IManufacturingDbContext : IProductionOrderDbContext
 {
+    DbSet<MfgAuditLog> MfgAuditLogs { get; }
+    /// <summary>Server-validated parent for a new VA saved before its selection link; dispose after the command.</summary>
+    IDisposable BeginNewManufacturingFormulaAudit(MfgProductionOrder order, ManufacturingFormula formula);
     /// <summary>Khóa transaction theo công ty/lệnh trước khi đọc trạng thái để xử lý mutation.</summary>
     Task LockProductionOrderAsync(Guid productionOrderId, Guid companyId, CancellationToken ct = default);
     Task LockManufacturingFormulaAsync(Guid formulaId, Guid companyId, CancellationToken ct = default);

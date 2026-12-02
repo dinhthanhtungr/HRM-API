@@ -84,7 +84,6 @@ internal sealed class UseProductionOrderStockCommandHandler(
                 var sources = await ManufacturingFormulaOptionReader.ReadAsync(db, order, ct);
                 var source = sources.FirstOrDefault(x => x.FormulaId == command.SourceFormulaId.Value);
                 if (source is null) return OperationResult.Fail("Nguồn công thức không còn hợp lệ của lệnh.");
-                labNote = ManufacturingNoteRules.MergeLab(labNote ?? order.LabNote, source.Note);
             }
             var now = clock.Now;
             order.UpdatedBy = employee;
@@ -154,7 +153,8 @@ internal sealed class UseProductionOrderStockCommandHandler(
                 if (!saved.Success) return saved;
             }
             await db.SaveChangesAsync(ct);
-            await promisedDelivery.PublishAsync(order.MfgProductionOrderId, order.ExternalId, previousExpectedDate, order.ExpectedDate, ct);
+            if (command.DeliveryPromises is not { Count: > 0 })
+                await promisedDelivery.PublishAsync(order.MfgProductionOrderId, order.ExternalId, previousExpectedDate, order.ExpectedDate, ct);
             await transaction.CommitAsync(ct);
             return OperationResult.Ok("Cập nhật lệnh dùng hàng tồn thành công.");
         }

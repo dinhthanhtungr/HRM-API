@@ -30,6 +30,20 @@ public sealed class SaleOrderDeliverySchedulesController(DeliveryScheduleService
         return result.Success ? Ok(result) : BadRequest(result);
     }
 
+    [HttpPatch("~/api/v1/plm/delivery-schedules/promises")]
+    public async Task<IActionResult> UpdateSchedulePromises(UpdateSchedulePromisesRequest request, CancellationToken ct)
+    {
+        var result = await service.UpdateSchedulePromisesAsync(request.Items, ct);
+        return result.Success ? Ok(OperationResult.Ok()) : BadRequest(OperationResult.Fail(result.Message!));
+    }
+
+    [HttpPatch("~/api/v1/plm/delivery-schedules/{scheduleId:guid}/promise")]
+    public async Task<IActionResult> UpdatePromise(Guid scheduleId, UpdateDeliveryPromiseRequest request, CancellationToken ct)
+    {
+        var result = await service.UpdatePromiseAsync(scheduleId, request.PromisedDate, ct);
+        return result.Success ? Ok(result) : BadRequest(result);
+    }
+
     [HttpPatch("promises")]
     public async Task<IActionResult> UpdatePromises(Guid orderId, Guid detailId, UpdateDeliveryPromisesRequest request, CancellationToken ct)
     {

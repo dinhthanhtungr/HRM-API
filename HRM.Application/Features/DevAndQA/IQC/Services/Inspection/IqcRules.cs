@@ -15,6 +15,8 @@ internal static class IqcRules
 
     public static string? Validate(QCInputQuery query)
     {
+        if (query.Source.HasValue && !Enum.IsDefined(query.Source.Value))
+            return "Source không hợp lệ.";
         if (query.VoucherDetailId < 0 || query.QCInputByQCId == Guid.Empty)
             return "Id không hợp lệ.";
         if (query.FromDate > query.ToDate)

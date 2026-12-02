@@ -19,6 +19,9 @@ public class ProductionOrderTestStore : DispatchProxy
     public TestTransaction Transaction { get; } = new();
     public int Saves { get; private set; }
     public bool ThrowOnSave { get; set; }
+    public List<Guid> FormulaAuditRegistrations { get; } = [];
+    public HashSet<Guid> ActiveFormulaAuditRoots { get; } = [];
+    public List<Guid[]> FormulaAuditRootsAtSave { get; } = [];
 
     public static (IProductionOrderDbContext Db, ProductionOrderTestStore Store) Create()
     {
@@ -38,6 +41,13 @@ public class ProductionOrderTestStore : DispatchProxy
     protected override object? Invoke(MethodInfo? targetMethod, object?[]? args)
     {
         var method = targetMethod!;
+        if (method.Name == "BeginNewManufacturingFormulaAudit")
+        {
+            var formula = (HRM.Domain.Entities.ManufacturingSchema.ManufacturingFormula)args![1]!;
+            FormulaAuditRegistrations.Add(formula.ManufacturingFormulaId);
+            ActiveFormulaAuditRoots.Add(formula.ManufacturingFormulaId);
+            return new FormulaAuditScope(() => ActiveFormulaAuditRoots.Remove(formula.ManufacturingFormulaId));
+        }
         if (method.Name == "ReadMovementHistory")
             return Invoke(typeof(HRM.Application.Abstractions.Persistence.Warehouse.IWarehouseReadDbContext)
                 .GetProperty("WarehouseMovementRows")!.GetMethod, []);
@@ -47,6 +57,7 @@ public class ProductionOrderTestStore : DispatchProxy
             return Task.FromResult<IDbContextTransaction>(Transaction);
         if (method.Name == nameof(IProductionOrderDbContext.SaveChangesAsync))
         {
+            FormulaAuditRootsAtSave.Add(ActiveFormulaAuditRoots.ToArray());
             Saves++;
             if (ThrowOnSave) throw new InvalidOperationException("Simulated write failure");
             return Task.FromResult(Added.Count);
@@ -64,6 +75,11 @@ public class ProductionOrderTestStore : DispatchProxy
             return set;
         }
         throw new NotSupportedException(method.Name);
+    }
+
+    private sealed class FormulaAuditScope(Action release) : IDisposable
+    {
+        public void Dispose() => release();
     }
 
     public sealed class TestTransaction : IDbContextTransaction

@@ -77,9 +77,11 @@ internal static class PersistenceDependencyInjection
         services.AddSingleton<IDeliveryOrderPdfRenderer, DeliveryOrderPdfRenderer>();
         services.AddSingleton<IDeliveryOrderExcelRenderer, DeliveryOrderExcelRenderer>();
 
-        services.AddDbContext<ApplicationDbContext>(options =>
+        services.AddScoped<HRM.Infrastructure.Persistence.Manufacturing.MfgAuditInterceptor>();
+        services.AddDbContext<ApplicationDbContext>((provider, options) =>
         {
             options.UseNpgsql(configuration.GetConnectionString("AppDbConnectionString"));
+            options.AddInterceptors(provider.GetRequiredService<HRM.Infrastructure.Persistence.Manufacturing.MfgAuditInterceptor>());
 
             if (bool.TryParse(configuration["Database:EnableDetailedErrors"], out var enableDetailedErrors) &&
                 enableDetailedErrors)

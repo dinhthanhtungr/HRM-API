@@ -5,6 +5,7 @@ using HRM.Domain.Entities.AuditSchema;
 using HRM.Domain.Enums.Audits;
 using HRM.Domain.Entities.SampleRequestSchema;
 using Microsoft.EntityFrameworkCore;
+using HRM.Application.Features.PLM.SampleRequests.Services.Workflow;
 
 namespace HRM.Application.Features.PLM.SampleRequests.DeliveryOptions;
 
@@ -14,6 +15,11 @@ internal sealed class SampleDeliveryCompletion(IPLMWriteDbContext db)
     internal async Task<bool> ApplyAsync(SampleRequest request,
         SampleRequestSampleTrial winner, Guid actor, DateTime now, CancellationToken ct)
     {
+        var events = await db.SampleRequestWorkflowEvents.AsNoTracking().Where(e => e.CompanyId == request.CompanyId &&
+            e.SampleRequestId == request.SampleRequestId).OrderByDescending(e => e.RecordedAt).ThenByDescending(e => e.Id).ToListAsync(ct);
+        // Feedback remains saved; a pending price prevents completion, not recording the accepted sample.
+        if (!SampleFollowUpRules.IsLegacy(request, events) && !KgSampleCompletionRules.HasRequiredPriceAcceptance(request, events))
+            return true;
         var formulas = await db.Formulas.Where(f => f.CompanyId == request.CompanyId &&
             f.ProductId == request.ProductId && f.IsActive).OrderBy(f => f.FormulaId).ToListAsync(ct);
         var selected = formulas.SingleOrDefault(f => f.FormulaId == winner.FormulaId);

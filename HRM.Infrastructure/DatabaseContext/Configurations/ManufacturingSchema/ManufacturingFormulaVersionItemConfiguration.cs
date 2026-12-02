@@ -41,7 +41,7 @@ namespace HRM.Infrastructure.DatabaseContext.Configurations.ManufacturingSchema
 
             entity.HasIndex(x => x.ManufacturingFormulaVersionId).HasDatabaseName("ix_mf_version_items_version");
             entity.HasIndex(x => new { x.ManufacturingFormulaVersionId, x.MaterialId }).HasDatabaseName("ix_mfm_version_items_material");
-            entity.HasIndex(x => new { x.ManufacturingFormulaVersionId, x.MaterialId }).IsUnique().HasDatabaseName("ux_mfm_version_items_version_material");
+            // One material may occur on multiple lots or quality types in the same snapshot.
 
             entity.HasOne(x => x.Product).WithMany(c => c.ManufacturingFormulaVersionItems)
                   .HasForeignKey(x => x.ProductId)

@@ -1,14 +1,25 @@
 # Manufacturing workflow
 
-Ứng dụng ngoài có thể sửa ngày hứa nhiều đợt bằng `PATCH /api/v1/plm/production-orders/delivery-schedules/promises` với externalId, detailId/revision và scheduleId/ngày. Dùng chung transaction lịch và notification; một ngày giữ luồng MFG cũ. Không đổi ngày dự kiến sản xuất. Xem [contract PATCH theo mã MFG](../SaleOrders/DeliverySchedules/README.md#patch-ngày-hứa-theo-mã-mfg).
+## Ghi chú Lab và yêu cầu QA/QC trên PDF
+
+LabNote của MFG là yêu cầu QA/sản xuất nhập tay. Chọn nguồn, yêu cầu công thức,
+tạo VA hoặc dùng hàng tồn không tự chép ghi chú nguồn vào field này nữa.
+Khi in PDF MFG, BE ghép LabNote hiện có với Note của VA hiện hành, có nhãn
+"Lab lưu ý:" và tránh lặp khi nội dung đã được chép theo luồng cũ. Chỉ ghép
+trong document in, không ghi ngược vào DB. PlpuNote và Requirement vẫn in ở
+khung riêng; quyền, trạng thái Approved, audit và dữ liệu cũ không thay đổi.
+
+- [Audit MFG, người lưu phiên bản NVL và PDF](MFG-AUDIT.md): phạm vi, quyền, giao dịch và schema cần cập nhật trước triển khai.
+
+Ứng dụng ngoài dùng PATCH /api/v1/plm/production-orders/delivery-schedules/promises để sửa riêng từng đợt; không ghi ngược ngày đại diện vào MFG.ExpectedDate. PATCH dùng cùng publisher/điều kiện thông báo API notify cũ. POST notify-promised-delivery khi có Split là lệnh ngày chung: ghi đè tất cả đợt liên kết, ExpectedDeliveryDate các dòng và ExpectedDate MFG đúng ngày request; không có Split vẫn chỉ thông báo. Xem [contract ngày hứa](../SaleOrders/DeliverySchedules/README.md#tương-thích-ngày-hứa-chung-mfg).
 
 Tra lịch bằng mã lệnh: `GET /api/v1/plm/production-orders/delivery-schedules?externalId=<mã MFG>`. Trả ngày dự kiến sản xuất riêng và từng dòng đơn liên kết với lịch ngày yêu cầu/ngày hứa/khối lượng, Single hoặc Split. Giữ capability xem MFG và scope đọc dòng đơn; không phát thông báo hay sửa ngày. Xem [contract GET theo MFG](../SaleOrders/DeliverySchedules/README.md#get-chỉ-bằng-mã-mfg).
 
 ## Ngày yêu cầu theo đợt trong MFG
 
-Mỗi phần tử `requestedDeliverySchedules` có `merchandiseOrderDetailId` (khóa dòng bán hàng liên kết) và `promisedDate` (nullable, null là chưa hẹn). FE đọc workspace bằng ID đơn/dòng; ngày hứa được gửi trong **một request editor MFG** với `Save`, `UseStock` hoặc `SaveAndCreateFormula`, không ghi qua API lịch riêng và không ghi vào `expectedDate` sản xuất. Trạng thái Mới giữ Hủy thay đổi / Yêu cầu công thức / Yêu cầu xuất kho, không thêm nút Lưu. Sau Mới, nút Lưu hiện hành vẫn dùng chung. Quyền/scope/cờ BE, đơn đóng, lượng giao cũ và revision vẫn được kiểm tra; một ngày giữ luồng cũ.
+Mỗi phần tử requestedDeliverySchedules có merchandiseOrderDetailId và promisedDate; nhiều đợt ưu tiên ngày riêng rồi ExpectedDate MFG. Chỉ đọc không ghi. FE sửa từng đợt gửi đủ ngày đang hiển thị trong một request editor MFG (Save, UseStock, SaveAndCreateFormula). Không dùng ngày sớm nhất ghi ngược lên ExpectedDate MFG; ManufacturingDate không đổi. Giữ nút nghiệp vụ, quyền/scope/cờ, ràng buộc đơn đóng/lượng giao và revision; một ngày giữ luồng cũ.
 
-Payload của ba action trên bổ sung `deliveryPromises`, ví dụ `{"action":"UseStock","revision":"<mfg-revision>","totalQuantity":100,"numOfBatches":2,"stepOfProduct":0,"deliveryPromises":[{"orderId":"<sale-id>","detailId":"<line-id>","revision":"<schedule-revision>","dates":[{"scheduleId":"<schedule-id>","promisedDate":"2026-12-01"}]}]}`. Chỉ gửi ngày thực sự đổi; null là bỏ ngày hứa; bỏ qua cả nhóm là giữ nguyên lịch. Không thêm/xóa đợt, đổi kg/ngày yêu cầu/ghi chú hoặc ghi dòng không liên kết. Revision riêng cho MFG và từng dòng lịch; các action khác không nhận payload này.
+Payload của ba action trên bổ sung `deliveryPromises`, ví dụ `{"action":"UseStock","revision":"<mfg-revision>","totalQuantity":100,"numOfBatches":2,"stepOfProduct":0,"deliveryPromises":[{"orderId":"<sale-id>","detailId":"<line-id>","revision":"<schedule-revision>","dates":[{"scheduleId":"<schedule-id>","promisedDate":"2026-12-01"}]}]}`. FE chỉ gửi nhóm khi người dùng sửa ngày, nhưng nhóm chứa đủ các ngày đang hiển thị, gồm mặc định chưa sửa. Null bỏ ngày riêng và giao diện tiếp tục kế thừa ngày chung nếu có; bỏ qua cả nhóm giữ nguyên lịch. Không thêm/xóa đợt, đổi kg/ngày yêu cầu/ghi chú hoặc ghi dòng không liên kết. Revision riêng cho MFG và từng dòng lịch; các action khác không nhận payload này.
 
 Writer tương ứng (`UpdateProductionOrderInform`, `CreateProductionOrderFormula` hoặc `UseProductionOrderStock`) sở hữu transaction và commit duy nhất. `DeliveryScheduleService.SaveManufacturingPromisesAsync` nhận đúng transaction ID của cùng scoped DbContext, không mở/commit lồng. BE khóa MFG/lịch và kiểm tra revision/quyền, dùng chung validation/audit lịch. Lịch lỗi, dòng ngoại scope, revision cũ hoặc ghi cuối lỗi đều không commit phần nào, kể cả tạo VA/chuyển trạng thái. `SaveChanges` trung gian chưa phải commit. API lịch độc lập ở màn khác giữ transaction riêng. Không đổi schema, permission mapping hay feature flag. Test store kiểm tra orchestration/rollback, không thay kiểm chứng PostgreSQL thực tế.
 

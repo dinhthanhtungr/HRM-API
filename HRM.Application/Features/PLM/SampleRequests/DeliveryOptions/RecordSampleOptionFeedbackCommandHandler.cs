@@ -104,7 +104,8 @@ internal sealed class RecordSampleOptionFeedbackCommandHandler(IPLMWriteDbContex
         var now = clock.Now;
         if (command.Unanswered)
         {
-            if (command.Approved || selected.CustomerReplyDate.HasValue || selected.Status != SampleTrialStatus.SampleSent ||
+            if (command.Approved || selected.CustomerReplyDate.HasValue ||
+                selected.Status is not (SampleTrialStatus.SampleSent or SampleTrialStatus.WaitingCustomerFeedback) ||
                 string.IsNullOrWhiteSpace(command.Note) || !string.IsNullOrWhiteSpace(command.CorrectionReason))
                 return Fail("Follow-up requires an unanswered sent sample and a note; recorded outcomes cannot be cleared.");
             var followUp = SampleRequestWorkflowEvents.Create(parent.SampleRequestId, company, employee, now,

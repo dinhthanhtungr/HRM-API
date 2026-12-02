@@ -13,14 +13,19 @@ Nơi tra cứu chung các cờ triển khai FE/BE: tên cấu hình, mặc đị
 
 ## Danh mục
 
+### `sample-lab-response-reminder` — cảnh báo Lab sau 24 giờ
+
+`HRM.Api/appsettings.json` đặt `SampleLabResponseReminder:Mode` thành `Send`. Biến môi trường `SampleLabResponseReminder__Mode` có thể ghi đè. Khi thiếu key, worker tắt. `Preview` đếm TP đủ điều kiện, `Send` gửi tối đa 50 TP mỗi lượt 5 phút. Đặt chế độ lúc khởi động API. Kiểm tra số lượng ở Preview trước khi mở Send trên môi trường vận hành vì bao gồm hồ sơ từ 01/11/2026. Đây là cấu hình vận hành lâu dài, chỉ gỡ cùng worker khi ngừng nghiệp vụ. Thông báo từ chối của TP độc lập với chế độ worker.
+
 ### `sample-feedback-follow-up` — khóa phát hành cảnh báo tồn đọng
 
-- Key BE: `SampleFeedbackFollowUp:Enabled` (biến môi trường tương ứng `SampleFeedbackFollowUp__Enabled`); mặc định **false**, không có ngoại lệ Developer. Không khai báo key cũng là false. Tạm thời cho tới khi chủ nghiệp vụ cho phép mở.
+- `HRM.Api/appsettings.json` đặt `SampleFeedbackFollowUp:Enabled` thành **true**. Biến môi trường `SampleFeedbackFollowUp__Enabled` có thể ghi đè. Khi thiếu key, fallback là **false** cho mọi role.
 - `false`: không đăng ký/khởi chạy `SampleFeedbackReminderWorker`; cả nhắc quá hạn và tự xét lại yêu cầu chờ Leader không quét DB/tạo sự kiện/job/notification. Handler gọi trực tiếp cũng dừng trước truy vấn. API overdue-feedback và feedback-review/approve trả 404. Tạo TP bỏ hoàn toàn bước đếm/chuyển sang chờ Leader vì tồn mẫu; giữ các validation, quyền và thông báo tạo yêu cầu vốn có.
 - FE đọc `GET /api/v1/plm/sample-requests/features/feedback-follow-up` (đã xác thực); chỉ mount cảnh báo, popup, danh sách/nút duyệt khi response `enabled=true`. Thiếu API/lỗi/mất quyền/missing config đều đóng; không có biến môi trường FE hay role bypass.
+- Nhắc quá hạn nằm trong Hệ thống, topic `plm.sample_request.sale_feedback.due`. Người nhận là Sale có phân công khách hàng đang hiệu lực và SaleAdmin cùng nhóm phân công trong công ty. Tin có mã TP, khách, sản phẩm, Sale, ngày gửi, số ngày trễ và các option mẫu liên quan. Hai nút mở tin gốc của TP và trang Theo dõi mẫu của Sale. Khi thiếu tin gốc, nút mở tin gốc bị khóa. Thông báo duyệt TP mới vẫn đi theo luồng Leader.
 - `true`: bật lại những nhánh trên, giữ nguyên company/customer/ownership/Leader permission. Không cấp thêm quyền. Cấu hình là snapshot theo tiến trình; sau mỗi lần đổi phải restart API và reload FE để thống nhất, không tự bật theo ngày/build/deploy.
 - Không đổi/xóa dữ liệu, sự kiện, thông báo đã phát hoặc TP đã lưu trạng thái chờ duyệt. Những hồ sơ chờ cũ giữ nguyên khi khóa, không tự giải phóng/chuyển trạng thái. Không khóa gửi chip/mẫu, nhập phản hồi/ghi chú, hoàn thành/hủy hoặc notification khác.
-- Nguồn: `SampleFeedbackFeatureOptions`, DI presentation, các handler overdue/reminder/review/create; FE `OverdueCustomerFeedback.tsx`. Không sửa các appsettings đang có thay đổi local; default false nằm trong options và guard đăng ký worker. Chưa khẳng định cấu hình hiệu lực server.
+- Nguồn: `SampleFeedbackFeatureOptions`, DI presentation, các handler overdue/reminder/review/create và FE `OverdueCustomerFeedback.tsx`. Trạng thái trên server phụ thuộc cấu hình hiệu lực lúc API khởi động.
 - Khi gỡ cờ: cần quyết định rõ cách xử lý TP đã chờ Leader và đợt nhắc dữ liệu cũ trước khi mở rộng; gỡ đồng bộ guard FE/API/worker/handler và cập nhật mục này.
 
 ### Giới hạn điểm vào theo role: `sample-request-gallery-entry`

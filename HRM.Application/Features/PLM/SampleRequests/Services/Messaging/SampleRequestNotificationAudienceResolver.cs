@@ -47,7 +47,9 @@ public sealed class SampleRequestNotificationAudienceResolver(
 
         if (audience.HasFlag(SampleRequestNotificationAudience.LabTeam))
         {
-            var groupTypes = SampleRequestRecipientRules.ResolveDefaultLeaderGroupTypes(request.Category);
+            var groupTypes = topic == TopicNotifications.SampleRequestLabResponseDue || workflowEventType == SampleRequestWorkflowEvents.LabDeclined
+                ? SampleRequestLabTeamRules.Resolve(request.Category)
+                : SampleRequestRecipientRules.ResolveDefaultLeaderGroupTypes(request.Category);
             recipients.UnionWith(await db.MemberInGroups.AsNoTracking()
                 .Where(m => m.IsActive && m.Group.CompanyId == companyId &&
                     m.Group.GroupType != null && groupTypes.Contains(m.Group.GroupType) &&

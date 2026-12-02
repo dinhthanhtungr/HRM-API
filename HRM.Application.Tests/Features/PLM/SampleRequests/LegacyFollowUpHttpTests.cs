@@ -150,7 +150,26 @@ public sealed class LegacyFollowUpHttpTests(IsolatedGroupStoragePostgres postgre
                 }
                 parent = await db.SampleRequests.AsNoTracking().SingleAsync(r => r.SampleRequestId == id.Request);
                 Console.WriteLine($"TRACE {action} DB status={parent.Status}; trials={await db.SampleRequestSampleTrials.CountAsync(t => t.SampleRequestId == id.Request)}; events={await db.SampleRequestWorkflowEvents.CountAsync(e => e.SampleRequestId == id.Request)}");
-                if (action == "RequestSample") { Assert.Equal("Completed", parent.Status); Assert.Equal(id.Formula, parent.FormulaId); }
+                if (action == "RequestSample")
+                {
+                    Assert.Equal("SampleSent", parent.Status);
+                    var acceptedTrial = await db.SampleRequestSampleTrials.AsNoTracking().SingleAsync(t => t.SampleRequestId == id.Request);
+                    Assert.Equal(HRM.Domain.Enums.SampleRequests.SampleTrialStatus.Approved, acceptedTrial.Status);
+                    var selectedFormula = await db.Formulas.AsNoTracking().SingleAsync(f => f.FormulaId == id.Formula);
+                    Assert.Equal("SampleSent", selectedFormula.Status);
+                    var blockedComplete = await client.PostAsJsonAsync(route + "/workflow/actions", new { action = "Complete",
+                        expectedUpdatedDate = parent.UpdatedDate, expectedFormulaUpdatedDate = selectedFormula.UpdatedDate ?? selectedFormula.CreatedDate });
+                    Assert.Equal(System.Net.HttpStatusCode.BadRequest, blockedComplete.StatusCode);
+                    // Seed only the price outcome; approval/publication and customer-price entry have separate tests.
+                    db.SampleRequestWorkflowEvents.Add(new() { Id = Guid.NewGuid(), CompanyId = parent.CompanyId,
+                        SampleRequestId = parent.SampleRequestId, FormulaId = id.Formula, EventType = "CustomerPriceAccepted", RecordedAt = now });
+                    await db.SaveChangesAsync();
+                    var complete = await client.PostAsJsonAsync(route + "/workflow/actions", new { action = "Complete",
+                        expectedUpdatedDate = parent.UpdatedDate, expectedFormulaUpdatedDate = selectedFormula.UpdatedDate ?? selectedFormula.CreatedDate });
+                    Assert.True(complete.IsSuccessStatusCode, await complete.Content.ReadAsStringAsync());
+                    parent = await db.SampleRequests.AsNoTracking().SingleAsync(r => r.SampleRequestId == id.Request);
+                    Assert.Equal("Completed", parent.Status); Assert.Equal(id.Formula, parent.FormulaId);
+                }
                 if (action == "RequestRequote")
                 {
                     // Existing quote date belongs to the synthetic old TP; approval/publication is a separate pricing feature.

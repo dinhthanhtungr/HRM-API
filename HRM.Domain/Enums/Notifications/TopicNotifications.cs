@@ -90,6 +90,8 @@ namespace HRM.Domain.Enums.Notifications
         InternalMailMessageReacted = 60,
         SampleRequestCustomerPriceFeedbackRecorded = 61,
         SampleRequestLabNoteRecorded = 62,
-        QuotationSendConfirmationRejected = 63
+        QuotationSendConfirmationRejected = 63,
+        SampleRequestLabResponseDue = 64,
+        SampleRequestSaleFeedbackDue = 65
     }
 }

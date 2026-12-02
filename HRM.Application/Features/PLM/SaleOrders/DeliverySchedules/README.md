@@ -1,6 +1,16 @@
 # Lịch giao nhiều đợt và phân bổ phiếu giao
 
-Ngày hứa thay đổi trên lịch nhiều đợt được gửi cho Sale phụ trách qua `DeliverySchedulePromiseNotifier`: ngày cũ → mới và khối lượng đợt. Chỉ phát khi ngày thực sự đổi, trong cùng transaction lưu lịch/MFG; rollback không phát tin. API PATCH ngày hứa mới cũng hỗ trợ lịch đã lưu chỉ có một đợt; luồng MFG một ngày cũ giữ nguyên. Xem [contract thông báo](../../../Notifications/README.md#thay-đổi-ngày-hứa-từng-đợt-giao).
+## Tương thích ngày hứa chung MFG
+
+- Một ngày giữ luồng Sale/MFG cũ. Với Split, `items[].promisedDate` của workspace vẫn là giá trị lưu thật (null là chưa có ngày riêng); `legacyPromisedDate` lấy `ExpectedDate` muộn nhất của MFG active, không canceled/cancelled, liên kết cùng company. `deliveryDates.items[].promisedDate` là ngày hiển thị hiệu lực: ngày riêng trước, rồi ngày chung này. Không suy ngày hứa từ ngày yêu cầu; GET không ghi DB. Không có MFG/ngày chung thì vẫn null.
+- FE timeline hiển thị từng ngày hiệu lực kèm kg. MFG hiển thị mặc định nhưng chưa coi là dirty. Sửa một ngày rồi Lưu chung gửi đủ các ngày đang thấy, kể cả mặc định chưa sửa. PATCH theo mã MFG gửi thiếu đợt giữ ngày hiệu lực cũ. Chỉ chỉnh từng đợt không ghi ngược ngày sớm nhất lên MFG.ExpectedDate.
+- Editor/PATCH từng đợt tiếp tục lưu PromisedDate riêng và summary ExpectedDeliveryDate của dòng theo writer lịch hiện hành; không thay MFG.ExpectedDate. Ngày chung MFG chỉ đổi khi người dùng sửa trực tiếp ExpectedDate hoặc API ngày chung gửi ngày mới. Không thêm trường sản xuất, không thay ManufacturingDate.
+- `POST /api/v1/plm/production-orders/notify-promised-delivery` giữ payload cũ. Không có Split thì chỉ thông báo, không lưu như trước; StorageReady=false không đọc bảng lịch. Có Split thì yêu cầu capability sửa ngày hứa, BE UI enabled và scope ghi; khóa MFG và các dòng rồi ghi đè mọi PromisedDate của các dòng active liên kết hợp lệ (kể cả ngày riêng đã lưu), đặt ExpectedDeliveryDate các dòng và ExpectedDate MFG đúng bằng ngày request, kể cả đợt đã phân bổ hết. Dòng legacy không bị tạo schedule. Toàn bộ ghi và publisher cũ cùng transaction. Response giữ kết quả publisher cũ: ID notification hoặc Guid.Empty khi không đổi ngày MFG.
+- PATCH theo mã MFG dùng nguyên PromisedDeliveryNotifier của API cũ: cùng Sale/leader, topic, tiêu đề/nội dung/link/payload, ngày mới null hoặc bằng ngày cũ không phát. So ngày hiệu lực trước/sau từng đợt, gộp cặp ngày cũ/mới giống nhau thành một tin; không gửi thêm tin kg/Sale-only. API ngày chung so ngày MFG cũ dưới khóa với ngày request như trước; ngày MFG không đổi không phát dù có đồng bộ lại các đợt. Thiếu audience ở API trả lỗi và rollback; publish/read-back lỗi rollback. Editor và API theo ID dòng/đợt giữ publisher/điều kiện hiện hành, không mở rộng người nhận của các luồng đó.
+
+Ví dụ Split: MFG ngày chung 05/12, ngày riêng các đợt 05/12 và 07/12. API ngày chung gửi 10/12 sẽ ghi cả hai thành 10/12, đồng thời ExpectedDate MFG và ExpectedDeliveryDate dòng =10/12; gửi tiếp 12/12 sẽ ghi cả hai thành 12/12. Editor/PATCH sửa riêng một đợt thành 14/12 chỉ sửa lịch đợt, không ghi ngược 14/12 hay ngày sớm nhất vào ExpectedDate MFG. API ngày chung gọi lại sẽ ghi đè cả ngày 14/12.
+
+Editor, PUT lịch và PATCH theo ID dòng/đợt tiếp tục dùng DeliverySchedulePromiseNotifier gửi Sale phụ trách ngày cũ → mới và kg; điều kiện/người nhận của các luồng này giữ nguyên. Riêng PATCH theo mã MFG dùng publisher API notify cũ như mục trên, không gửi thêm tin kg. Mọi publisher chạy trong transaction ghi; rollback không phát ra transport. Xem [contract thông báo](../../../Notifications/README.md#thay-đổi-ngày-hứa-từng-đợt-giao).
 
 Ngày hứa trong màn MFG được lưu bằng cùng request nghiệp vụ (`Save`, `UseStock` hoặc `SaveAndCreateFormula`), không gọi mutation lịch riêng. `SaveManufacturingPromisesAsync` kiểm tra transaction ID cùng DbContext, liên kết MFG, capability và revision rồi dùng lại writer lịch; không mở/commit riêng. Writer của action MFG chịu rollback/commit toàn bộ. Trang New không thêm nút Save; API lịch độc lập ở màn khác giữ nguyên. Contract: [MFG](../../Manufacturing/README.md#ngày-yêu-cầu-theo-đợt-trong-mfg).
 
@@ -16,7 +26,7 @@ Repo D bật StorageReady và EnableMultiScheduleUi trong HRM.Api/appsettings.js
 - FE `NEXT_PUBLIC_DELIVERY_SCHEDULES_ENABLED` mặc định tắt. Developer và SaleUser có thể chọn giao một lần hoặc nhiều đợt trên form tạo đơn khi BE trả `enabled` và `canEditRequest`, kể cả khi cờ FE tắt. Các role khác cần opt-in FE để gọi API lịch giao. BE kiểm tra tính năng, quyền và phạm vi công ty.
 - Luồng nhiều đợt cần cả hai cờ BE. Features endpoint hoạt động mà không truy vấn bảng lịch khi tính năng tắt. API tiếp tục chấp nhận payload cũ thiếu deliverySchedules/scheduleAllocations. API ngày hứa MFG giữ hành vi hiện có.
 - `StorageReady=true`, UI tắt: create/update phiếu vẫn duy trì phân bổ đã tồn tại. Không tắt StorageReady sau khi đã phát sinh lịch chỉ để ẩn UI: sẽ tạo khoảng trống phân bổ. Không xóa/drop dữ liệu khi tắt cờ.
-- Ngày hứa MFG cũ và lời hứa từng đợt là hai nguồn khác cấp. Khi chưa có lịch, workspace lấy ExpectedDeliveryDate trên detail, fallback ngày ExpectedDate muộn nhất của MFG active liên kết. Sau khi lưu nhiều đợt, lịch chi tiết là nguồn chính của chế độ mới; sửa MFG cũ không tự ghi đè tất cả đợt. Vì vậy giai đoạn giữ hoàn toàn luồng cũ dùng mặc định các cờ tắt; không xem việc ẩn lại UI sau khi vận hành nhiều đợt là tự động chuyển đổi dữ liệu sang mô hình một ngày.
+- Khi chưa có lịch, workspace vẫn lấy ExpectedDeliveryDate trên detail, fallback ExpectedDate muộn nhất của MFG active liên kết. Split dùng quy tắc [ngày hứa chung MFG](#tương-thích-ngày-hứa-chung-mfg). Ẩn UI không chuyển đổi dữ liệu nhiều đợt thành một ngày.
 
 ## API
 
@@ -55,7 +65,7 @@ Không cần gửi orderId/detailId. Query yêu cầu capability `plm.production
 
 `productionExpectedDate` lấy phần ngày của ExpectedDate trên chính MFG được tra, null nghĩa MFG chưa nhập ngày dự kiến. `details` gồm các liên kết MfgOrderPO active tới detail/đơn active cùng company, gộp trùng theo dòng, sắp theo orderId/detailId. Mỗi phần tử giữ ID đơn/dòng và revision để tiếp tục dùng API ghi ngày hứa hiện có. Không gộp lịch các dòng, không phân bổ lượng sản xuất MFG sang đợt; quantity là lượng đợt của dòng đơn. MFG nội bộ không có liên kết thì details=[]; không tự dựng dòng đơn từ thông tin khách của MFG.
 
-`deliveryDates` dùng contract Single/Split dưới đây; không có source. Ngày hứa đợt đã persist không suy từ ngày dự kiến sản xuất. Dòng chưa có lịch dùng fallback legacy hiện hành (ExpectedDeliveryDate trên detail, rồi ExpectedDate muộn nhất của MFG active liên kết); không sửa quy tắc cũ theo MFG đang tra. Khi UI chưa bật, deliveryDates.mode=Unavailable, items=[], revision rỗng; vẫn trả ngày dự kiến MFG, không đọc bảng lịch mới. GET không ghi dữ liệu, không phát thông báo. Lỗi nghiệp vụ/quyền trả HTTP 400 success=false/data=null; thiếu query trả 400 theo ApiController.
+`deliveryDates` dùng contract Single/Split dưới đây; không có source. Split ưu tiên ngày hứa riêng đã persist; thiếu thì lấy ngày chung MFG theo mục tương thích. Dòng chưa có lịch dùng fallback legacy hiện hành (ExpectedDeliveryDate trên detail, rồi ExpectedDate muộn nhất của MFG active liên kết). Khi UI chưa bật, deliveryDates.mode=Unavailable, items=[], revision rỗng; vẫn trả ExpectedDate MFG, không đọc bảng lịch mới. GET không ghi dữ liệu, không phát thông báo. Lỗi nghiệp vụ/quyền trả HTTP 400 success=false/data=null; thiếu query trả 400 theo ApiController.
 
 API đọc theo ID dòng bên dưới vẫn giữ nguyên cho consumer hiện có. Lưu cả MFG/ngày hứa vẫn dùng action MFG chung; GET mới không thay đổi mutation hoặc tạo thêm thông báo.
 
@@ -83,7 +93,7 @@ Yêu cầu cả `plm.production-order.view` và `plm.sale-orders.delivery-schedu
 
 Endpoint này chỉ sửa lịch nhiều đợt đã persist (`Split`). Đơn một ngày, kể cả chỉ có một schedule persist, giữ thao tác MFG cũ; không tự chuyển mô hình hoặc ghi ExpectedDate. GET theo mã MFG trả canUpdatePromises=false khi Single để ứng dụng không mở PATCH này. GET theo ID dòng và PATCH theo ID dòng giữ nguyên contract riêng hiện có.
 
-Handler khóa MFG và dùng cùng transaction với `SaveManufacturingPromisesAsync`, không gọi tuần tự API ghi riêng. Các detail được khóa theo thứ tự ID hiện hành. Một dòng lỗi thì rollback toàn bộ ngày, audit và notification/inbox/outbox của request. Ngày thực sự đổi mới tạo tin Sale phụ trách, có kg + ngày cũ → mới; policy Developer quan sát giữ nguyên. Không gọi API gửi tin riêng sau lưu. Lỗi publish/read-back cũng không commit. Đây là cập nhật lịch giao, không phải lưu thông tin sản xuất của MFG.
+Handler khóa MFG và dùng cùng transaction với SaveManufacturingPromisesAsync; detail khóa theo thứ tự ID. PATCH chỉ sửa lịch, không ghi ngược ExpectedDate MFG. Thông báo dùng đúng publisher API notify cũ: Sale và leader nhóm, topic 55, nội dung ngày cũ → mới + mã MFG/ĐHG và payload manufacturingOrder/merchandiseOrders. Bỏ tin mới null/không đổi, gộp cặp ngày trùng; không dùng tin kg của editor. Lỗi lưu/publish/read-back hoặc không có audience hợp lệ rollback toàn bộ; không gọi API notify riêng sau PATCH.
 
 HTTP 200 success=true/data là cùng cấu trúc GET theo mã MFG với revision mới của các dòng, chỉ trả sau commit. Lỗi nghiệp vụ HTTP 400 success=false/data=null; lỗi lưu/publish ngoài dự kiến đi qua middleware lỗi chung và transaction rollback. Ứng dụng giữ bản nháp; nếu revision lệch thì GET lại để đối chiếu, không tự retry ghi đè. Model binding thiếu field trả ValidationProblemDetails. Không đổi schema hoặc bật thêm cờ. Các test dùng fake transaction/store để kiểm tra orchestration và rollback, chưa thay thế kiểm thử integration PostgreSQL/transport thực tế.
 
@@ -145,6 +155,24 @@ GET workspace bổ sung `deliveryDates` chỉ để đọc/hiển thị thống 
 
 `Single/Split` đếm đợt active, không đếm số ngày khác nhau: hai đợt cùng ngày vẫn là Split. Items hiển thị sắp theo requestedDate rồi ID; field `items` gốc và revision giữ contract/thứ tự cũ. Với đợt có isStored=true, mỗi cặp requestedDate/promisedDate lấy đúng cùng hàng đã lưu, không lấy field summary legacy để thay thế một đợt chưa hẹn. Với phần tử isStored=false, dùng legacyRequestedDate/legacyPromisedDate theo fallback đã mô tả ở trên; isStored=false chỉ nói chưa có entity đợt, không nói đơn chưa lưu. requestedDate=null là thiếu ngày nguồn; promisedDate=null là chưa hẹn, không tự suy từ ngày yêu cầu hoặc ngày dự kiến sản xuất. Khối lượng giữ precision hiện hành, không làm tròn mới.
 
+### Lưu danh sách ngày hứa theo ID đợt
+
+FE gọi một lần khi bấm Lưu: `PATCH /api/v1/plm/delivery-schedules/promises`.
+
+```json
+{"items":[{"scheduleId":"11111111-1111-4111-8111-111111111111","promisedDate":"2026-12-15"},{"scheduleId":"22222222-2222-4222-8222-222222222222","promisedDate":"2026-12-17"}]}
+```
+
+Gửi 1–100 đợt đã lưu, mỗi ID xuất hiện một lần. Các đợt có thể thuộc nhiều dòng đơn trong phạm vi được sửa. Mỗi ngày bắt buộc theo yyyy-MM-dd. BE khóa theo thứ tự ID dòng đơn, đọc lịch mới nhất và lưu toàn bộ trong một transaction cùng audit và thông báo. Nếu một đợt lỗi, toàn bộ yêu cầu thất bại. Hai lần lưu cùng đợt lấy ngày của lần ghi thành công sau cùng. Thành công trả HTTP 200 với `{"success":true,"message":null}`; FE có thể GET lại để hiển thị lịch mới. Lỗi nghiệp vụ trả HTTP 400.
+
+### Cập nhật một đợt bằng ID
+
+`PATCH /api/v1/plm/delivery-schedules/{scheduleId}/promise` nhận `{"promisedDate":"2026-12-15"}`. Dùng ID đợt đã lưu của lịch Single hoặc Split. Ngày mới bắt buộc theo yyyy-MM-dd; thiếu ngày hoặc gửi null trả 400. Quyền sửa ngày hứa, phạm vi dòng đơn/công ty, đối chiếu phiếu giao và trạng thái đơn áp dụng như PATCH theo dòng đơn bên dưới.
+
+BE xác định dòng đơn từ ID, khóa dòng rồi đọc lịch mới nhất. Khi hai người sửa cùng đợt, lần lưu thành công sau cùng quyết định ngày hứa. Khi sửa hai đợt khác nhau, cả hai thay đổi được giữ. Cập nhật ngày tổng hợp, audit và thông báo dùng chung transaction. Gửi lại ngày đang lưu không tạo audit hay thông báo mới.
+
+HTTP 200 trả workspace của dòng đơn như GET theo dòng (ví dụ rút gọn: `{"success":true,"data":{"deliveryDates":{"mode":"Single","items":[{"scheduleId":"11111111-1111-4111-8111-111111111111","promisedDate":"2026-12-15","isStored":true}]}}}`). Lỗi nghiệp vụ trả HTTP 400. Các PATCH theo dòng đơn và mã MFG tiếp tục kiểm tra revision do client gửi.
+
 ### Chỉ ghi ngày hứa và gửi thông báo
 
 ```http
@@ -167,7 +195,7 @@ Quyền sửa dùng capability promise hiện có, không cấp mới cho Sale. 
 
 PATCH phát topic 55 cho từng đợt thực sự đổi ngày, kể cả lịch đã lưu chỉ có một đợt; notification/inbox/outbox và ngày cùng transaction. Sale phụ trách active cùng company nhận khối lượng + ngày cũ → mới; policy Developer quan sát giữ nguyên. Gửi lại cùng giá trị không tạo tin/audit mới. Không có Sale hợp lệ thì lưu vẫn thành công, không tự chọn người nhận khác. Request lỗi, save/publish lỗi hoặc transaction rollback không gửi ra transport. Xem [contract thông báo](../../../Notifications/README.md#thay-đổi-ngày-hứa-từng-đợt-giao).
 
-Dòng chưa có lịch persist không được PATCH để tự chuyển mô hình. Tiếp tục dùng action lưu MFG cũ với ngày và thông báo hiện hành; API `production-orders/notify-promised-delivery` chỉ gửi tin, **không lưu ngày**, không gọi sau lưu để tạo tin trùng. Ở màn MFG, tiếp tục gửi ngày từng đợt trong request action MFG chung như hiện tại để giữ atomic cả MFG + lịch, không tách gọi PATCH này sau action. PUT lịch đầy đủ và các action MFG cũ không đổi hành vi.
+Dòng chưa có lịch persist không được PATCH để tự chuyển mô hình. Tiếp tục dùng action lưu MFG cũ với ngày và thông báo hiện hành; API `production-orders/notify-promised-delivery` chỉ gửi tin nếu Single, còn Split lưu theo mục tương thích. Không gọi sau editor/PATCH để tạo tin trùng. Ở màn MFG, tiếp tục gửi ngày từng đợt trong request action MFG chung để giữ atomic cả MFG + lịch, không tách gọi PATCH này sau action.
 
 ## Quyền và rule lưu
 

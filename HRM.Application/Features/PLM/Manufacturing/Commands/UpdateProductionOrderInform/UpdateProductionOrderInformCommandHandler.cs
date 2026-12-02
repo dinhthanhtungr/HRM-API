@@ -127,6 +127,7 @@ internal sealed class UpdateProductionOrderInformCommandHandler(
                 await db.LockManufacturingFormulaAsync(selected.Value, company, ct);
                 var formula = await db.ManufacturingFormulas.Where(x => x.ManufacturingFormulaId == selected && x.CompanyId == company && x.IsActive)
                     .Include(x => x.ManufacturingFormulaMaterials)
+                    .Include(x => x.ManufacturingFormulaVersions)
                     .FirstOrDefaultAsync(ct);
                 if (formula is null)
                 {
@@ -181,8 +182,15 @@ internal sealed class UpdateProductionOrderInformCommandHandler(
                         request.PlpuNote ?? order.PlpuNote,
                         ct
                     );
+                    var beforeItems = ManufacturingFormulaVersionWriter.CaptureItems(formula);
                     itemsChanged = ManufacturingFormulaItemWriter.Replace(formula, request.Items, items,
                         trackNewItem: row => db.ManufacturingFormulaMaterials.Add(row));
+                    if (itemsChanged)
+                    {
+                        var version = ManufacturingFormulaVersionWriter.SnapshotBeforeEdit(
+                            formula, clock.Now, formula.Note, employee, user.UserName, beforeItems, updateFormulaName: false);
+                        db.ManufacturingFormulaVersions.Add(version);
+                    }
                 }
                 if (changesFormulaNote)
                     formula.Note = notePatch!.ClearFields.Contains("formulaNote") ? null : notePatch.FormulaNote;
@@ -336,7 +344,8 @@ internal sealed class UpdateProductionOrderInformCommandHandler(
                     && x.ManufacturingFormula != null && x.ManufacturingFormula.IsActive
                     && x.ManufacturingFormula.CompanyId == company, ct))
                 return OperationResult.Fail("Không thể lưu Chờ lịch: VA chưa được kích hoạt. Thao tác đã được hủy.");
-            await promisedDelivery.PublishAsync(order.MfgProductionOrderId, order.ExternalId, oldExpectedDate, order.ExpectedDate, ct);
+            if (notePatch?.DeliveryPromises is not { Count: > 0 })
+                await promisedDelivery.PublishAsync(order.MfgProductionOrderId, order.ExternalId, oldExpectedDate, order.ExpectedDate, ct);
             await transaction.CommitAsync(ct);
             return OperationResult.Ok("Cập nhật thông tin và công thức VA thành công.");
         }

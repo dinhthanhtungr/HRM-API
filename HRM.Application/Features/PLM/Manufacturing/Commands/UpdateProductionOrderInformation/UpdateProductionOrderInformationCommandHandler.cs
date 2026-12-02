@@ -81,8 +81,7 @@ internal sealed class UpdateProductionOrderInformationCommandHandler(
                 if (formulaEditLock is not null)
                     return OperationResult.Fail(formulaEditLock);
             }
-            var labNote = command.Action == ManufacturingInformationAction.RequestFormula
-                ? ManufacturingNoteRules.Inherit(request.LabNote, order.LabNote, requestedSource?.LabNote) : request.LabNote;
+            var labNote = request.LabNote;
             var plpuNote = command.Action == ManufacturingInformationAction.RequestFormula
                 ? ManufacturingNoteRules.Inherit(request.PlpuNote, order.PlpuNote, requestedSource?.PlpuNote) : request.PlpuNote;
             var qcCheck = command.Action == ManufacturingInformationAction.RequestFormula

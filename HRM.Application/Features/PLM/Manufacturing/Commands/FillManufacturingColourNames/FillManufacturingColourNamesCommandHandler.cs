@@ -7,6 +7,8 @@ using HRM.Application.Features.PLM.Manufacturing.Services.Access;
 using HRM.Application.Features.Timeline.Dtos;
 using HRM.Application.Features.Timeline.Services;
 using HRM.Domain.Enums.Logs;
+using HRM.Domain.Entities.ManufacturingSchema;
+using System.Text.Json;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 
@@ -61,6 +63,22 @@ internal sealed class FillManufacturingColourNamesCommandHandler(IManufacturingD
                     .ExecuteUpdateAsync(set => set.SetProperty(o => o.ColorName, colour)
                         .SetProperty(o => o.UpdatedBy, employee).SetProperty(o => o.UpdatedDate, now), ct);
                 if (affected == 0) { conflicts++; continue; }
+                // ExecuteUpdate bypasses tracked-entity interceptors. Persist the exact applied
+                // NULL -> value change in this same transaction, never a preview candidate.
+                db.MfgAuditLogs.Add(new MfgAuditLog
+                {
+                    CompanyId = company, MfgProductionOrderId = order.MfgProductionOrderId,
+                    RecordId = order.MfgProductionOrderId, EntityType = nameof(MfgProductionOrder), Action = "Updated",
+                    PerformedBy = employee, ActorAccountSnapshot = user.UserName,
+                    PerformedAtUtc = DateTime.UtcNow, CorrelationId = transaction!.TransactionId,
+                    OldValues = JsonSerializer.SerializeToDocument(new { ColorName = (string?)null }),
+                    NewValues = JsonSerializer.SerializeToDocument(new { ColorName = colour }),
+                    Metadata = JsonSerializer.SerializeToDocument(new
+                    {
+                        Operation = nameof(FillManufacturingColourNamesCommand),
+                        order.ExternalId, order.ProductId, Source = "Product.ColourName"
+                    })
+                });
                 await timeline.AddAsync(new EventLogCreateRequest
                 {
                     CompanyId = company, EmployeeId = employee, SourceType = "MfgProductionOrder",

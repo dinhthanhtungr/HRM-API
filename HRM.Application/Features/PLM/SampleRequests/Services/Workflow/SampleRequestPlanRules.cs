@@ -68,4 +68,13 @@ internal static class SampleRequestPlanRules
         return plan?.EventType is SampleFlowRules.ChipRequested or SampleFlowRules.KgRequested or SampleFlowRules.ChipThenSampleRequested &&
             !events.Any(e => e.EventType == Rules.SampleRequestWorkflowEvents.SampleSent && e.RecordedAt >= plan.RecordedAt);
     }
+
+    internal static bool WasFormulaSentBeforePlan(Guid formulaId, IReadOnlyList<SampleRequestWorkflowEvent> events,
+        IReadOnlyCollection<SampleRequestSampleTrial> trials)
+    {
+        var plan = ChipThenSampleRules.LatestPlan(events);
+        return plan != null && (events.Any(e => e.EventType == Rules.SampleRequestWorkflowEvents.SampleSent &&
+            e.FormulaId == formulaId && e.RecordedAt < plan.RecordedAt) ||
+            trials.Any(t => t.FormulaId == formulaId && t.SentDate != null && t.CreatedDate < plan.RecordedAt));
+    }
 }

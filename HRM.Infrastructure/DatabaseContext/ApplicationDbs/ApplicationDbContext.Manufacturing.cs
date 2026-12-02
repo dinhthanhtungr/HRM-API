@@ -6,6 +6,7 @@ namespace HRM.Infrastructure.DatabaseContext.ApplicationDbs
 {
     public partial class ApplicationDbContext
     {
+        public DbSet<MfgAuditLog> MfgAuditLogs { get; set; } = default!;
         public virtual DbSet<ColorChipManufacturingRecord> ColorChipManufacturingRecords { get; set; } = default!;
         public DbSet<ManufacturingFormulaAdjustment> ManufacturingFormulaAdjustments { get; set; } = default!;
         public DbSet<ManufacturingFormulaAdjustmentBatch> ManufacturingFormulaAdjustmentBatches { get; set; } = default!;

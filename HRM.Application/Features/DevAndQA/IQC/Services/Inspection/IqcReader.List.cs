@@ -21,7 +21,7 @@ internal sealed partial class IqcReader
         if ((query.SuggestionKeyword is not null || !string.IsNullOrWhiteSpace(query.SearchSelections) ||
              query.Keyword?.IndexOfAny([':', '：']) >= 0) && await ReadSmartSummaryAsync(query, ct) is { } smart)
             return smart;
-        if (query.IncludeLabTests)
+        if (query.IncludesLabTests)
                 return await GetCombinedSummaryAsync(query, ct);
         var pageNumber = query.PageNumber <= 0 ? 1 : query.PageNumber;
         var pageSize = query.PageSize <= 0 ? 20 : query.PageSize;

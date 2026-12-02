@@ -15,7 +15,8 @@ Synthetic completed TP records were created on 2026-10-31. Verified 2026-11-26:
 | Flow | HTTP observation | Persisted result |
 | --- | --- | --- |
 | Request chip, Lab send, Sale approve | 200 at all three steps | New trial, workflow events, TP InProgress pending remaining conditions |
-| Request kg, Lab send, Sale batch approve | 200 at all three steps | TP Completed, selected FormulaId equals approved option |
+| Request kg, Lab send, Sale batch approve without accepted price | 200 at all three steps; Complete returns 400 | Sample Approved; TP/VU remain SampleSent |
+| Same request after an accepted-price event is seeded | Complete returns 200 | TP Completed, selected FormulaId equals approved option; price-entry itself is tested separately |
 | Request requote | 200 | Same TP reopened InProgress, activation marker and requote event, no trial created |
 | Quote feedback NoResponse without approved standard price | 400, generic unavailable-action message | Feedback not accepted |
 | Same quote feedback with approved VND standard price | 200 | Price feedback stored through production handlers |

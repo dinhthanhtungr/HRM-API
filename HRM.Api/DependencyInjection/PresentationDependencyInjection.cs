@@ -42,6 +42,8 @@ internal static class PresentationDependencyInjection
         services.AddHostedService<QuotationPricingApprovalAutoSendWorker>();
         services.AddHostedService<SampleRequestWorkflowNotificationWorker>();
         services.AddSampleFeedbackFollowUp(configuration);
+        if (configuration["SampleLabResponseReminder:Mode"] is "Preview" or "Send")
+            services.AddHostedService<SampleLabResponseReminderWorker>();
         services.AddHostedService<SampleRequestConversationSummaryWorker>();
         services.AddScoped<HRM.Application.Features.InternalMail.Services.IInternalMessageReactionEvents,
             HRM.Infrastructure.Services.InternalMail.InternalMessageReactionEvents>();

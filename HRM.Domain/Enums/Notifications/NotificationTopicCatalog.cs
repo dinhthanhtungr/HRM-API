@@ -98,6 +98,8 @@ public static class NotificationTopicCatalog
             TopicNotifications.MerchandiseOrderBelowStandardPriceApproved =>
                 SalesOrder("sales.merchandise_order.below_standard_price_approved", "pricing"),
 
+            TopicNotifications.SampleRequestLabResponseDue => System("plm.sample_request.lab_response.due", "reminder", "SampleRequest"),
+            TopicNotifications.SampleRequestSaleFeedbackDue => System("plm.sample_request.sale_feedback.due", "reminder", "SampleRequest"),
             _ => System($"{UnknownCodePrefix}{(int)topic}", "unknown", null)
         };
     }

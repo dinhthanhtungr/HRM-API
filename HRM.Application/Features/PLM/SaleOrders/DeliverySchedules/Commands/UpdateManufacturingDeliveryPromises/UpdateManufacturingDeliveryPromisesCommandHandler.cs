@@ -4,6 +4,7 @@ using HRM.Application.Commons.Authorization;
 using HRM.Application.Commons.Models;
 using HRM.Application.Features.PLM.Manufacturing.Dtos.MfgProductionOrders;
 using HRM.Application.Features.PLM.Manufacturing.Services.Access;
+using HRM.Application.Features.PLM.Manufacturing.Services.Notifications;
 using HRM.Application.Features.PLM.SaleOrders.DeliverySchedules.Queries.GetManufacturingDeliverySchedules;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -12,7 +13,8 @@ namespace HRM.Application.Features.PLM.SaleOrders.DeliverySchedules.Commands.Upd
 
 /// <summary>Ghi ngày hứa nhiều đợt theo mã MFG; toàn bộ lịch và notification/outbox cùng transaction.</summary>
 internal sealed class UpdateManufacturingDeliveryPromisesCommandHandler(IManufacturingDbContext db,
-    ICurrentUser user, ICurrentUserPermissionService permissions, DeliveryScheduleService schedules, ISender sender)
+    ICurrentUser user, ICurrentUserPermissionService permissions, DeliveryScheduleService schedules, ISender sender,
+    PromisedDeliveryNotifier notifier)
     : IRequestHandler<UpdateManufacturingDeliveryPromisesCommand, OperationResult<ManufacturingDeliverySchedulesDto>>
 {
     public async Task<OperationResult<ManufacturingDeliverySchedulesDto>> Handle(UpdateManufacturingDeliveryPromisesCommand request, CancellationToken ct)
@@ -49,11 +51,40 @@ internal sealed class UpdateManufacturingDeliveryPromisesCommandHandler(IManufac
             .Distinct().ToListAsync(ct);
         if (links.Count != request.Details.Count)
             return OperationResult<ManufacturingDeliverySchedulesDto>.Fail("Dòng đơn không thuộc MFG trong công ty hoặc đã bị gỡ.");
+        var baseline = new Dictionary<Guid, DeliveryScheduleWorkspaceDto>();
+        foreach (var link in links.OrderBy(link => link.DetailId))
+        {
+            var workspace = await schedules.GetAsync(link.OrderId, link.DetailId, ct);
+            if (workspace is null) return OperationResult<ManufacturingDeliverySchedulesDto>.Fail("Không có quyền đọc lịch liên kết.");
+            baseline.Add(link.DetailId, workspace);
+        }
         var patches = request.Details.Select(x => new ManufacturingDeliveryPromisePatch(
             links.Single(l => l.DetailId == x.DetailId).OrderId, x.DetailId, x.Revision,
             x.Items.Select(i => new ManufacturingDeliveryPromiseDate(i.ScheduleId, i.PromisedDate)).ToArray())).ToArray();
-        var saved = await schedules.SaveManufacturingPromisesAsync(orders[0], patches, tx.TransactionId, ct);
+        var saved = await schedules.SaveManufacturingPromisesAsync(orders[0], patches, tx.TransactionId, ct,
+            publishNotifications: false);
         if (!saved.Success) return OperationResult<ManufacturingDeliverySchedulesDto>.Fail(saved.Message!);
+        // PATCH theo mã MFG dùng nguyên publisher cũ: audience, nội dung, payload và điều kiện ngày mới khác/null.
+        var transitions = new HashSet<(DateOnly? Before, DateOnly? After)>();
+        foreach (var link in links)
+        {
+            var after = await schedules.GetAsync(link.OrderId, link.DetailId, ct);
+            if (after is null) return OperationResult<ManufacturingDeliverySchedulesDto>.Fail("Không thể đọc lại lịch đã lưu.");
+            var before = baseline[link.DetailId];
+            foreach (var row in after.Items)
+            {
+                var previous = before.Items.Single(item => item.Id == row.Id);
+                transitions.Add((previous.PromisedDate ?? before.LegacyPromisedDate,
+                    row.PromisedDate ?? after.LegacyPromisedDate));
+            }
+        }
+        foreach (var change in transitions.Where(change => change.After.HasValue && change.Before != change.After)
+            .OrderBy(change => change.Before).ThenBy(change => change.After))
+        {
+            var notified = await notifier.PublishAsync(orders[0], code,
+                change.Before?.ToDateTime(TimeOnly.MinValue), change.After?.ToDateTime(TimeOnly.MinValue), ct);
+            if (!notified.Success) return OperationResult<ManufacturingDeliverySchedulesDto>.Fail(notified.Message!);
+        }
         var output = await sender.Send(new GetManufacturingDeliverySchedulesQuery(code), ct);
         if (!output.Success || output.Data is null) return OperationResult<ManufacturingDeliverySchedulesDto>.Fail(output.Message ?? "Không thể đọc lại lịch; thay đổi đã hoàn tác.");
         await tx.CommitAsync(ct);
